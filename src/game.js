@@ -137,12 +137,20 @@
     ghostAt('tap', p[0], p[1] - 4, 1500, () => { ghostT = setTimeout(ghostTap, 1100); });
   }
   function ghostCue() {
-    clearTimeout(ghostT); if (coachStep === 'goal') return ghostStop();
+    clearTimeout(ghostT); if (RM || coachStep === 'goal') return ghostStop();
     ghostOn = true; ghostT = setTimeout(coachStep === 'seam' ? ghostTap : ghostRot, coachStep === 'seam' ? 500 : 2700);
   }
   function coachShow() {
     const C = UI.Coach;
-    if (level.id === 'W01' && !daily && ['rot', 'rot2', 'seam', 'goal'].includes(coachStep)) { C.hide(); ghostCue(); return; }
+    const first = level.id === 'W01' && !daily;
+    $('coach').classList.toggle('coach-first', first);
+    if (first && coachStep) {
+      const connected = coachStep === 'seam';
+      C.show(t(connected ? 'coach.first.go' : coachStep === 'rot2' ? 'coach.first.again' : 'coach.first.turn'),
+        !connected && desk() ? t('coach.rotkey') : '', connected ? 'tap' : 'drag', true);
+      ghostCue();
+      return;
+    }
     if (coachStep === 'rot') C.show(t('coach.rot'), desk() ? t('coach.rotkey') : '', 'drag');
     else if (coachStep === 'rot2') C.show(t('coach.seamno'), desk() ? t('coach.rotkey') : '', 'drag');
     else if (coachStep === 'seam') C.show(t('coach.seam'), '', 'tap');
@@ -160,12 +168,23 @@
   function coachDone() { ghostStop(); if (coachStep && TUT[level.id] && !daily) { save.tut[TUT[level.id]] = 1; persist(); } coachStep = null; UI.Coach.hide(); }
   function coachInit() {
     const k = TUT[level.id]; coachStep = null;
-    if (k && !save.tut[k] && !daily) coachStep = level.id === 'W01' ? 'rot' : level.id === 'W03' ? 'lever' : level.id === 'W05' ? 'crumble' : level.id === 'W22' ? 'phase' : level.id === 'W28' ? 'toggle' : level.id === 'W49' ? 'warp' : level.id === 'W58' ? 'twin' : 'slider';
+    if (k && !save.tut[k] && !daily) coachStep = level.id === 'W01' ? firstCoachStep() : level.id === 'W03' ? 'lever' : level.id === 'W05' ? 'crumble' : level.id === 'W22' ? 'phase' : level.id === 'W28' ? 'toggle' : level.id === 'W49' ? 'warp' : level.id === 'W58' ? 'twin' : 'slider';
     coachShow();
     // a given tip text shows once per chapter per session
     if (!coachStep && !won) setTimeout(() => { if (playing() && !coachStep && !moves) { const tx = pick(level.hint), tk = (level.ch || 1) + '|' + tx; if (tx && !tipSeen[tk]) { tipSeen[tk] = 1; UI.toast(tx, 4600); } } }, 600);
   }
+  function firstCoachStep() {
+    const goal = level.tiles.find(tile => tile.kind === 'goal');
+    return goal && plan(goal.id) ? 'seam' : turns ? 'rot2' : 'rot';
+  }
+  function syncFirstCoach() {
+    if (level.id !== 'W01' || daily || !coachStep) return;
+    const next = firstCoachStep();
+    if (next !== coachStep) { coachStep = next; coachShow(); }
+    else ghostCue();
+  }
   function coachRotated(n) {
+    if (level.id === 'W01' && !daily) { syncFirstCoach(); return; }
     if (coachStep === 'rot' || coachStep === 'rot2' || coachStep === 'seam') {
       const was = coachStep; coachStep = n > 0 ? 'seam' : 'rot2'; if (was !== coachStep || was === 'rot2') coachShow();
     }
@@ -204,7 +223,8 @@
     const path = plan(id);
     if (!path) { hl(id, 600); A.play('coach'); A.haptic('tap'); say('toast.blocked'); return; }
     walkPre = { st, moves, turns, trail }; const wid = ++walkId; walking = true; hideBar(); scene.setInputEnabled(false);   // the move is counted when the walk completes
-    if (coachStep === 'seam') { coachStep = 'goal'; coachShow(); }
+    if (level.id === 'W01' && !daily) ghostStop();
+    else if (coachStep === 'seam') { coachStep = 'goal'; coachShow(); }
     hud();
     scene.walk(path, (tid) => {
       if (wid !== walkId) return;
@@ -220,7 +240,7 @@
       if (wid !== walkId) return;
       undo.push(walkPre); if (undo.length > 50) undo.shift(); walkPre = null; moves++; trail += 'W';
       walking = false; scene.setInputEnabled(true); seamN = seams().length; if (coachStep === 'twin') coachDone();
-      if (W.solved(level, st)) win(); else { hud(); saveCur(); checkDead(); }
+      if (W.solved(level, st)) win(); else { syncFirstCoach(); hud(); saveCur(); checkDead(); }
     });
   }
   function slideBlock(id, idx) {
@@ -231,7 +251,7 @@
   }
   function doUndo() {
     if (!playing() || walking || won || !undo.length) return;
-    const u = undo.pop(); st = u.st; moves = u.moves; turns = u.turns || 0; trail = u.trail || ''; clearHl(); hideBar(); scene.setState(st, true); setCamAnim(st.cam); seamN = seams().length; A.play('click'); track('undo', { level: level.id }); hud(); saveCur(); checkDead();
+    const u = undo.pop(); st = u.st; moves = u.moves; turns = u.turns || 0; trail = u.trail || ''; clearHl(); hideBar(); scene.setState(st, true); setCamAnim(st.cam); seamN = seams().length; A.play('click'); track('undo', { level: level.id }); syncFirstCoach(); hud(); saveCur(); checkDead();
   }
   function restart(keepHints) {
     st = W.initial(level); undo = []; moves = 0; turns = 0; trail = ''; if (!keepHints) hints = 0; won = false; walkId++; walking = false; walkPre = null; clearHl(); hideBar();
@@ -285,9 +305,16 @@
   }
   const solvedN = () => Object.keys(save.solved).length, DAILY_AT = 8, DAILY_FROM = 8;   // the daily opens after 8 solved levels; its pool is levels 9..last
   const dailyDone = () => !!(save.daily && save.daily.day === dayNo());
+  let sharedDailyLocked = false;
   function dailyLabel() {
     const b = $('b-daily'); if (!b) return; const open = solvedN() >= DAILY_AT; $('b-daily').disabled = !open; $('b-daily').style.opacity = open ? '' : '.5';
-    b.innerHTML = '<span>' + t('daily.t') + (open && dailyDone() ? ' ✓' : '') + '</span>' + (open ? '' : '<small>' + t('daily.lock', { n: DAILY_AT - solvedN() }) + '</small>');
+    $('t-daily').textContent = t('daily.t') + (open && dailyDone() ? ' ✓' : '');
+    const progress = $('daily-progress');
+    progress.hidden = open;
+    progress.textContent = open ? '' : t('daily.lock', { n: DAILY_AT - solvedN() });
+    const notice = $('daily-link-note');
+    notice.hidden = !sharedDailyLocked || open;
+    notice.textContent = notice.hidden ? '' : t('daily.shared.lock', { n: DAILY_AT });
   }
   function shareText() {
     const sq = { T: '🟦', W: '🟨', S: '🟩' }; let tr = trail.split('').map((c) => sq[c] || '').join(''); if (tr.length > 20) tr = tr.slice(0, 20) + '…';
@@ -408,7 +435,7 @@
   $('offer-x').addEventListener('click', () => { $('offer').hidden = true; });
   function proRows() { $('b-pro').hidden = !gateOn(); $('t-pro').textContent = unlockedAll() ? t('pw.active') : t('pw.open') }
   // Stuck for a while? Offer the hint button instead of leaving the player alone.
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { bumpIdle(); if (ghostOn) { ghostStop(); ghostT = setTimeout(() => { if (level.id === 'W01' && !daily && ['rot', 'rot2', 'seam'].includes(coachStep) && playing() && !walking) ghostCue(); }, 7000); } }, true));
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, e => { if (ev === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return; bumpIdle(); if (ghostOn) { ghostStop(); ghostT = setTimeout(() => { if (level.id === 'W01' && !daily && ['rot', 'rot2', 'seam'].includes(coachStep) && playing() && !walking) ghostCue(); }, 7000); } }, true));
   setInterval(() => {
     if (!playing() || won || walking || document.hidden || UI.Coach.on || !$('dead').hidden || !$('offer').hidden) return;
     if (Date.now() - idleAt > 25000 && !save.hu[level.id]) { idleAt = Date.now(); say('hint.idle', null, 4800); const hb = $('h-hint'); hb.classList.remove('glow'); void hb.offsetWidth; hb.classList.add('glow'); track('idle', { level: level.id }); }
@@ -442,7 +469,7 @@
   $('win-levels').addEventListener('click', () => UI.go('levels'));
   $('win-replay').addEventListener('click', () => { restart(false); coachInit(); });
   document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (e.key === 'Escape' && (!$('offer').hidden || !$('modal').hidden)) { $('offer').hidden = true; $('modal').hidden = true; e.preventDefault(); return; }   // close dialogs first, never navigate behind them
     if (!playing()) { if (e.key === 'Escape' && UI.cur() !== 'menu' && UI.cur() !== 'splash') { $('modal').hidden = true; UI.go('menu'); } return; }
     const k = e.key.toLowerCase();
@@ -476,9 +503,14 @@
   function leaveSplash() {
     if (left || UI.cur() !== 'splash' || /hold/.test(location.hash)) return; left = true;
     track('app_open', { first: !returning });
-    const dl = /[?&]d=(\d+)/.exec(location.search), dn = dl ? +dl[1] : 0;
-    if (dn >= 1 && dn <= dayNo() + 1 && solvedN() >= DAILY_AT) { const p = dailyPick(dn); if (lockedLv(LV[p.i])) { UI.go('menu'); showOffer(); } else startLevel(p.i, { daily: true, cam: p.cam, day: p.day }); }  // shared link: the same daily level
-    else UI.go('menu');
+    const d = new URLSearchParams(location.search).get('d'), dn = /^\d+$/.test(d || '') ? Number(d) : 0;
+    const sharedDaily = Number.isSafeInteger(dn) && dn >= 1 && dn <= dayNo() + 1;
+    sharedDailyLocked = sharedDaily && solvedN() < DAILY_AT;
+    if (sharedDaily && !sharedDailyLocked) {
+      const p = dailyPick(dn);
+      if (lockedLv(LV[p.i])) { UI.go('menu'); showOffer(); }
+      else startLevel(p.i, { daily: true, cam: p.cam, day: p.day });
+    } else UI.go('menu');
   }
   const ready = (document.fonts && document.fonts.ready) || Promise.resolve();
   Promise.race([ready, new Promise((r) => setTimeout(r, 1600))]).then(() => setTimeout(leaveSplash, Math.max(300, (returning ? 2300 : 4000) - (Date.now() - boot))));

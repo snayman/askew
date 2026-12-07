@@ -485,6 +485,7 @@
       }
     }
     function key(e) {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
       if (!enabled || entry || s.isBusy() || !level) return; const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') { const c = mod(logical + (k === 'ArrowLeft' ? 1 : -1), 4); s.setCam(c, true); hooks.onCam && hooks.onCam(c); e.preventDefault(); }
     }

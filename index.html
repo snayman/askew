@@ -91,10 +91,12 @@
         <h1 class="wordmark">Askew</h1>
         <i class="rule"></i>
         <p class="tagline" data-i18n="app.tagline"></p>
+        <p class="menu-mechanic" data-i18n="menu.mechanic"></p>
       </div>
       <div class="menu-actions">
         <button class="btn btn-primary btn-xl" id="b-play"><svg class="ic"><use href="#i-play"/></svg><span id="t-play" data-i18n="menu.play"></span></button>
-        <button class="btn btn-glass btn-lg" id="b-daily"><svg class="ic"><use href="#i-star"/></svg><span id="t-daily"></span></button>
+        <button class="btn btn-glass btn-lg" id="b-daily"><svg class="ic"><use href="#i-star"/></svg><span id="t-daily"></span><small id="daily-progress" hidden></small></button>
+        <p class="daily-link-note" id="daily-link-note" role="status" hidden></p>
         <button class="btn btn-glass btn-lg" data-go="levels"><svg class="ic"><use href="#i-levels"/></svg><span data-i18n="menu.levels"></span></button>
         <div class="row2 menu-row">
           <button class="btn btn-glass" data-go="howto"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="menu.how"></span></button>
@@ -126,7 +128,7 @@
       </div>
       <div class="coach" id="coach" hidden>
         <div class="coach-art" id="coach-art" aria-hidden="true"></div>
-        <div class="coach-body"><p id="coach-text"></p><small id="coach-sub"></small></div>
+        <div class="coach-body"><p id="coach-text" aria-live="polite"></p><small id="coach-sub"></small></div>
         <button class="coach-x" id="coach-x" data-i18n-aria="coach.ok"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
       <div class="hud-bottom">

@@ -183,3 +183,7 @@ input { user-select: text; -webkit-user-select: text; font: inherit; color: inhe
 .splash.short .mk-a { animation-delay: .1s !important; } .splash.short .mk-b { animation-delay: .2s !important; } .splash.short .mk-p { animation-delay: .8s !important; } .splash.short .mk-r { animation-delay: .75s !important; } .splash.short .mk-d { animation-delay: 1.25s !important; }
 .splash.short .word span { animation-delay: calc(.5s + var(--k, 0) * 70ms) !important; } .splash.short .splash-tag { animation-delay: 1.2s !important; }
 @media (prefers-reduced-motion: reduce) { .is-active .intro-a { animation: none; display: none; } .mk-a, .mk-b, .mk-r, .mk-d, .mk-p, .word span, .splash-tag { opacity: 1 !important; animation: none !important; stroke-dashoffset: 0 !important; transform: none !important; } }
+
+/* Short first-run copy stays visible when the slogan is hidden on short screens. */
+.menu-mechanic, .daily-link-note { color: var(--text-2); font-size: 13px; line-height: 1.4; max-width: 290px; text-wrap: balance; text-align: center; margin-inline: auto; }
+@media (max-height: 560px) { .menu-mechanic, .daily-link-note { font-size: 12px; } }

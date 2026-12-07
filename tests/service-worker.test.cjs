@@ -46,9 +46,9 @@ test('failed shell install does not replace the previous worker', async () => {
 });
 
 test('activation leaves caches from other applications alone', async () => {
-  const w = worker({ keys: ['askew-v14', 'askew-v15', 'other-app', 'askew-extras'] });
+  const w = worker({ keys: ['askew-v15', 'askew-v16', 'other-app', 'askew-extras'] });
   await w.lifecycle('activate');
-  assert.deepEqual(w.deleted, ['askew-v14']);
+  assert.deepEqual(w.deleted, ['askew-v15']);
   assert.ok(w.claimed);
 });
 

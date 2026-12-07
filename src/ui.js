@@ -25,14 +25,15 @@
   // coach card: top, slim, animated hand. kind: 'drag' | 'tap'
   const Coach = {
     on: false, onClose: null,
-    show(text, sub, kind) {
+    show(text, sub, kind, persistent = false) {
       const el = $('coach'), was = this.on; this.on = true;
       $('coach-art').className = 'coach-art ' + (kind === 'tap' ? 'tap' : 'drag');
       $('coach-art').innerHTML = SVG('i-hand');
       $('coach-text').textContent = text; $('coach-sub').textContent = sub || '';
       el.hidden = false; el.classList.remove('swap'); void el.offsetWidth; if (was) el.classList.add('swap');
       if (!was) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
-      clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), 4200);   // the card never lingers: it steps aside after ~4 s (a tap on x still marks the tutorial done)
+      clearTimeout(this.timer);
+      if (!persistent) this.timer = setTimeout(() => this.hide(), 4200);
     },
     hide() { clearTimeout(this.timer); this.on = false; $('coach').hidden = true; },
   };

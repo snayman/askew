@@ -104,3 +104,7 @@
 button:focus-visible, [role="button"]:focus-visible, [role="switch"]:focus-visible, a:focus-visible, .btn:focus-visible, .tool:focus-visible, .lv:focus-visible {
   outline: 2px solid var(--scarlet-hi, #E0343A); outline-offset: 3px;
 }
+
+.coach.coach-first { max-width: min(390px, 100%); min-height: 0; gap: 8px; padding: 4px 6px 4px 14px; }
+.coach-first .coach-art { display: none; }
+.coach-first .coach-body p { font-size: 13px; }
