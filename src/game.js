@@ -103,19 +103,33 @@
   // ---------- coach ----------
   const desk = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
   // ---------- ghost hand (first level): shows the gesture and the tap instead of explaining ----------
-  let ghostOn = false, ghostT = 0, demoing = false;
+  let ghostOn = false, ghostT = 0, ghostHideT = 0, demoing = false;
   function ghostStop() {
-    ghostOn = false; clearTimeout(ghostT); const g = $('ghost'); g.hidden = true; g.className = 'ghost';
-    if (demoing) { demoing = false; st = W.initial(level); undo = []; turns = 0; trail = ''; scene.setState(st, true); scene.setCam(st.cam, true); seamN = seams().length; saveCur(); hud(); }
+    ghostOn = false; clearTimeout(ghostT); clearTimeout(ghostHideT);
+    const g = $('ghost'); g.hidden = true; g.className = 'ghost';
+    // A preview never changes the player's state, undo history, or save.
+    if (demoing) { demoing = false; scene.setCam(st.cam, false); seams(); }
   }
-  function ghostAt(cls, x, y, ms, then) { const g = $('ghost'); g.hidden = false; g.style.left = x + 'px'; g.style.top = y + 'px'; g.className = 'ghost'; void g.offsetWidth; g.className = 'ghost ' + cls; ghostT = setTimeout(() => { g.hidden = true; if (then) then(); }, ms); }
-  function ghostRot() {                          // the hand drags, the world turns to the right angle, the seam lights, then it all turns back
+  function ghostAt(cls, x, y, ms, then) {
+    const g = $('ghost'); clearTimeout(ghostHideT);
+    g.hidden = false; g.style.left = x + 'px'; g.style.top = y + 'px'; g.className = 'ghost';
+    void g.offsetWidth; g.className = 'ghost ' + cls;
+    ghostHideT = setTimeout(() => { g.hidden = true; if (then) then(); }, ms);
+  }
+  function ghostRot() {
     if (!ghostOn || !playing() || walking || won || (coachStep !== 'rot' && coachStep !== 'rot2')) return ghostStop();
-    const sol = W.solve(level, 60, W.initial(level)), a = sol && sol.actions[0]; if (!a || a.t !== 'rot') return ghostStop();
-    const r = $('game').getBoundingClientRect();
+    const sol = W.solve(level, 60, st), a = sol && sol.actions[0]; if (!a || a.t !== 'rot') return ghostStop();
+    const preview = W.rotate(st, a.dir), r = $('game').getBoundingClientRect();
     ghostAt('drag', r.left + r.width * 0.5, r.top + r.height * 0.7, 1500);
-    ghostT = setTimeout(() => { if (!ghostOn) return; demoing = true; rotate(a.dir);
-      ghostT = setTimeout(() => { if (!ghostOn) return; rotate(-a.dir); ghostT = setTimeout(() => { demoing = false; st = W.initial(level); undo = []; turns = 0; trail = ''; seamN = seams().length; saveCur(); hud(); ghostT = setTimeout(ghostRot, 1800); }, 700); }, 2500); }, 750);
+    ghostT = setTimeout(() => {
+      if (!ghostOn) return;
+      demoing = true; scene.setCam(preview.cam, true); scene.setSeams(W.visualPairs(level, preview));
+      ghostT = setTimeout(() => {
+        if (!ghostOn) return;
+        demoing = false; scene.setCam(st.cam, true); seams();
+        ghostT = setTimeout(ghostRot, 1800);
+      }, 2500);
+    }, 750);
   }
   function ghostTap() {                           // after the seam exists: the hand taps the far ring
     if (!ghostOn || coachStep !== 'seam' || !playing() || walking || won) return;
@@ -152,7 +166,6 @@
     if (!coachStep && !won) setTimeout(() => { if (playing() && !coachStep && !moves) { const tx = pick(level.hint), tk = (level.ch || 1) + '|' + tx; if (tx && !tipSeen[tk]) { tipSeen[tk] = 1; UI.toast(tx, 4600); } } }, 600);
   }
   function coachRotated(n) {
-    if (demoing) return;
     if (coachStep === 'rot' || coachStep === 'rot2' || coachStep === 'seam') {
       const was = coachStep; coachStep = n > 0 ? 'seam' : 'rot2'; if (was !== coachStep || was === 'rot2') coachShow();
     }

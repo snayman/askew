@@ -451,7 +451,8 @@
       const pi = pos(sd.positions[i]); return { sl: id, sd, i, j: i, t: 0, vecs: sd.positions.map((o) => { const p = pos(o); return [p[0] - pi[0], p[1] - pi[1]]; }) };
     }
     function down(e) {
-      if (ptr) abortPtr(); // a lost pointerup (context menu, ctrl-click, leaving the window) must never lock the board
+      if (e.isPrimary === false) return; // a second finger must not interrupt the primary gesture
+      if (ptr) abortPtr(); // a lost pointerup must never lock the board
       if (!enabled || entry || walkS || win || !level || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const id = s.pick(e.clientX, e.clientY), t = id && tiles[id];
       const an = !!camAnim; ptr = { x: e.clientX, y: e.clientY, t0: performance.now(), id, mode: 'wait', az0: az, anim: an, pid: e.pointerId, slider: !an && t && t.sl && hooks.canSlide && hooks.canSlide(t.sl) ? t.sl : null, blocked: !an && t && t.sl && hooks.canSlide && !hooks.canSlide(t.sl) ? t.sl : null };
@@ -474,12 +475,12 @@
       if (p.mode === 'wait') { if (!cancel && performance.now() - p.t0 < 300 && p.id && !p.anim && hooks.onTapTile) hooks.onTapTile(p.id); }
       else if (p.mode === 'blocked') { if (!cancel && hooks.onSlideBlocked) hooks.onSlideBlocked(p.blocked); }
       else if (p.mode === 'turn') {
-        const dxx = e.clientX - p.x, n0 = Math.round((p.az0 - 45) / 90); let n = Math.round((drag.tgt - 45) / 90);
-        if (n === n0 && Math.abs(dxx) >= 40) n = n0 + (dxx > 0 ? -1 : 1); // flick: always advance one cam in the swipe direction
+        const dxx = e.clientX - p.x, n0 = Math.round((p.az0 - 45) / 90); let n = cancel ? n0 : Math.round((drag.tgt - 45) / 90);
+        if (!cancel && n === n0 && Math.abs(dxx) >= 40) n = n0 + (dxx > 0 ? -1 : 1); // flick: always advance one cam in the swipe direction
         const c = mod(n, 4), to = 45 + 90 * n; drag = null; camAnim = { from: az, to, t0: performance.now(), dur: s.reduced ? 1 : 280 };
-        if (c !== logical) { logical = c; hooks.onCam && hooks.onCam(c); }
+        if (!cancel && c !== logical) { logical = c; hooks.onCam && hooks.onCam(c); }
       } else if (p.mode === 'slide') {
-        const d = drag, idx = d.t > 0.5 ? d.j : d.i, v = slv[d.sl]; drag = null; v.from = v.cur.slice(); v.to = d.sd.positions[idx].slice(); v.t0 = performance.now(); v.dur = s.reduced ? 1 : 220;
+        const d = drag, idx = !cancel && d.t > 0.5 ? d.j : d.i, v = slv[d.sl]; drag = null; v.from = v.cur.slice(); v.to = d.sd.positions[idx].slice(); v.t0 = performance.now(); v.dur = s.reduced ? 1 : 220;
         if (idx !== d.i) { v.idx = idx; hooks.onSlide && hooks.onSlide(d.sl, idx); }
       }
     }
@@ -487,12 +488,15 @@
       if (!enabled || entry || s.isBusy() || !level) return; const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') { const c = mod(logical + (k === 'ArrowLeft' ? 1 : -1), 4); s.setCam(c, true); hooks.onCam && hooks.onCam(c); e.preventDefault(); }
     }
+    const cancelPointer = (e) => up(e, true);
+    const losePointer = (e) => { if (ptr?.pid === e.pointerId) abortPtr(); };
+    const blockContextMenu = (e) => { e.preventDefault(); abortPtr(); };
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => up(e, true)); canvas.addEventListener('lostpointercapture', abortPtr); canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); abortPtr(); }); root.addEventListener('blur', abortPtr); root.addEventListener('keydown', key);
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancelPointer); canvas.addEventListener('lostpointercapture', losePointer); canvas.addEventListener('contextmenu', blockContextMenu); root.addEventListener('blur', abortPtr); root.addEventListener('keydown', key);
 
     s.dispose = function () {
-      disposed = true; canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); root.removeEventListener('keydown', key);
+      disposed = true; canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancelPointer); canvas.removeEventListener('lostpointercapture', losePointer); canvas.removeEventListener('contextmenu', blockContextMenu); root.removeEventListener('blur', abortPtr); root.removeEventListener('keydown', key);
       clearWorld(); for (const k in sh) sh[k].dispose && sh[k].dispose(); renderer.dispose();
     };
     return s;
