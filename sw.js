@@ -1,5 +1,5 @@
 // Offline app shell. Cache only files that belong to this version of Askew.
-const CACHE = 'askew-v16';
+const CACHE = 'askew-v17';
 const SHELL = ['./', 'index.html', 'config.js', 'style.css', 'theme.css', 'play.css', 'panels.css', 'assets/transitions.css', 'vendor/three.min.js', 'src/world.js', 'src/levels.js', 'src/i18n.js', 'src/audio.js', 'src/scene-fx.js', 'src/scene-pal.js', 'src/scene.js', 'src/ui.js', 'src/game.js', 'manifest.webmanifest', 'assets/icon.svg', 'fonts/pf-latin-500-normal.woff2', 'fonts/pf-cyrillic-500-normal.woff2', 'fonts/pf-latin-500-italic.woff2', 'fonts/pf-cyrillic-500-italic.woff2', 'fonts/lt-latin-400-normal.woff2', 'fonts/lt-cyrillic-400-normal.woff2', 'fonts/lt-latin-500-normal.woff2', 'fonts/lt-cyrillic-500-normal.woff2', 'fonts/lt-latin-400-italic.woff2', 'fonts/lt-cyrillic-400-italic.woff2', 'assets/icon-192.png', 'assets/apple-touch-icon-180.png', 'assets/icon-512.png', 'assets/icon-1024.png'];
 const shellUrls = new Set(SHELL.map(file => new URL(file, self.registration.scope).href));
 

@@ -478,8 +478,17 @@
     else if (k === 'escape') $('h-back').click(); else return;
     e.preventDefault();
   });
-  UI.on('*', (name) => { if (noGL) return; const wide = innerWidth / innerHeight >= 1.25; scene.setLift(name === 'menu' && !wide ? 0.2 : 0, name === 'menu' && wide ? -0.16 : 0); });
-  addEventListener('resize', () => { if (noGL) return; const m = UI.cur() === 'menu', wide = innerWidth / innerHeight >= 1.25; scene.setLift(m && !wide ? 0.2 : 0, m && wide ? -0.16 : 0); });
+  function frameForUI(name) {
+    if (noGL) return;
+    const wide = innerWidth / innerHeight >= 1.25, menu = name === 'menu';
+    // Fit the playable islands between the HUD and dock on short landscape screens.
+    // Zoom the camera, so rendering and pointer projection share the same geometry.
+    const playZoom = name === 'play' && wide && innerHeight <= 460
+      ? Math.min(1, Math.max(.54, (innerHeight - 98) / 295)) : 1;
+    scene.setLift(menu && !wide ? 0.2 : 0, menu && wide ? -0.16 : 0, playZoom);
+  }
+  UI.on('*', frameForUI);
+  addEventListener('resize', () => frameForUI(UI.cur()));
   UI.on('menu', () => { refreshText(); backdrop(); A.music && A.music.setChapter(-1); }); UI.on('levels', () => { UI.buildLevels(save, startLevel); backdrop(); });
   UI.on('settings', () => { applySettings(); $('set-foot').textContent = t('set.foot', { n: LV.length }); backdrop(); }); UI.on('howto', () => { UI.buildHow(); backdrop(); });
   UI.on('play', () => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });

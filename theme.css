@@ -231,3 +231,182 @@ h1, h2, h3, .wordmark { font-family: var(--serif); font-weight: 500; letter-spac
 @media (max-height: 640px) { .win-card { max-height: 56vh; } }
 .hud-title { overflow: hidden; } .hud-title span, .hud-title strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 340px) { .seg button { min-width: 40px; } .set-row { gap: 12px; } .set-ic { width: 36px; height: 36px; } .panel { padding: 8px 14px; } }
+
+/* Visual frame: the light from the portal fades into the ink at the edges. */
+.screen[data-screen="menu"]::before {
+  background:
+    linear-gradient(0deg, #0A1210 2%, rgba(10,18,16,.91) 24%, rgba(10,18,16,0) 61%),
+    radial-gradient(ellipse at 68% 24%, rgba(10,18,16,0) 14%, rgba(10,18,16,.43) 100%);
+}
+.screen[data-screen="menu"].is-active .menu { pointer-events: auto; touch-action: pan-y; }
+.menu-head .rule {
+  display: block; width: 52px; height: 1px; margin: 3px 0 4px;
+  background: linear-gradient(90deg, var(--scarlet-hi) 18%, rgba(237,228,207,.26) 18%);
+}
+.menu .wordmark { font-size: clamp(56px, 16vw, 88px); line-height: .96; }
+.menu .tagline { white-space: normal; text-wrap: pretty; }
+.menu .menu-mechanic {
+  margin: 0; max-width: 32ch; text-align: start; text-wrap: pretty;
+  color: var(--text-2); line-height: 1.45;
+}
+.menu .daily-link-note {
+  max-width: none; margin: 0; padding: 8px 0 8px 12px;
+  border-inline-start: 1px solid var(--text-3); text-align: start; text-wrap: pretty;
+}
+.menu-actions #b-play {
+  isolation: isolate; overflow: visible; clip-path: none; background: transparent;
+  margin-bottom: 12px; border: 0;
+}
+#b-play::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--scarlet);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%);
+}
+#b-play:active::before { background: var(--scarlet-lo); }
+.menu-actions .btn-glass {
+  justify-content: flex-start; gap: 10px; text-align: start; min-height: 48px;
+  padding-inline: 3px; border-bottom-color: var(--line-2);
+}
+.menu-actions .btn-glass .ic { display: block; width: 17px; height: 17px; color: var(--text-2); }
+.menu-actions .menu-row { gap: 0 16px; }
+.menu-actions .menu-row .btn { font-family: var(--sans); font-size: 13px; font-weight: 500; }
+.menu-actions #b-daily {
+  display: grid; grid-template-columns: 17px minmax(0, 1fr) minmax(0, max-content);
+  gap: 3px 10px; align-content: center; padding-block: 6px;
+}
+.menu-actions #b-daily span {
+  white-space: normal; overflow: visible; line-height: 1.25; text-overflow: clip;
+}
+#b-daily small {
+  justify-self: end; text-align: end; max-width: 21ch;
+  font: 400 12px/1.3 var(--sans); color: var(--text-2);
+}
+#b-daily small::before { flex: 0 0 12px; }
+#b-daily:disabled span, #b-daily:disabled .ic { color: var(--text-2); }
+.menu .credit { color: var(--text-3); }
+
+@media (min-aspect-ratio: 5/4) {
+  .screen[data-screen="menu"]::before {
+    background:
+      linear-gradient(90deg, rgba(10,18,16,.94), rgba(10,18,16,.76) 25%, rgba(10,18,16,0) 61%),
+      radial-gradient(ellipse at 79% 40%, rgba(10,18,16,0) 23%, rgba(10,18,16,.48) 100%);
+  }
+  .menu { width: min(40vw, 400px); margin-left: clamp(10px, 4vw, 64px); align-items: stretch; }
+  .menu .credit { left: max(24px, var(--sal)); text-align: left; text-indent: 0; }
+}
+@media (max-width: 360px) {
+  .menu-actions #b-daily { grid-template-columns: 17px minmax(0, 1fr); column-gap: 9px; }
+  #b-daily small { grid-column: 2; justify-self: start; text-align: start; max-width: none; }
+}
+@media (max-height: 560px) {
+  .menu-head { margin-bottom: 12px; gap: 6px; }
+  .menu .wordmark { font-size: clamp(48px, 12vw, 64px); }
+  .menu-head .rule { margin: 2px 0; }
+}
+@media (max-height: 420px) and (min-aspect-ratio: 5/4) {
+  .menu {
+    width: min(44vw, 350px); justify-content: safe center;
+    padding: calc(var(--sat) + 10px) max(10px, var(--sar)) calc(var(--sab) + 10px) max(16px, var(--sal));
+  }
+  .menu-head { margin-bottom: 6px; gap: 4px; }
+  .menu .wordmark { font-size: clamp(42px, 8.5vw, 56px); }
+  .menu-head .rule { margin: 0; }
+  .menu-actions #b-play { min-height: 44px; margin-bottom: 5px; }
+  .menu-actions .btn-glass { min-height: 44px; }
+  .menu-actions #b-daily { grid-template-columns: 17px minmax(0, 1fr); column-gap: 9px; }
+  #b-daily small { grid-column: 2; justify-self: start; text-align: start; max-width: none; }
+}
+@media (max-width: 360px) and (max-height: 630px) and (max-aspect-ratio: 4/5) {
+  .menu-head { margin-bottom: 14px; gap: 5px; }
+  .menu .wordmark { font-size: 50px; }
+  .menu .tagline { display: none; }
+  .menu-actions #b-play { min-height: 52px; }
+}
+
+@media (hover: hover) {
+  .menu-actions .btn-glass:not(:disabled):hover { background: rgba(237,228,207,.05); border-color: var(--text-3); }
+  #b-play:hover::before { background: #BF1822; }
+}
+.menu-actions #b-play:focus-visible, .menu-actions .btn-glass:focus-visible {
+  outline: 2px solid var(--bone); outline-offset: -2px;
+}
+
+/* Level chrome: one labelled rotation pair, separate from utility controls. */
+.hud-top { width: min(100%, 560px); align-self: center; }
+.hud-title { border-inline-start: 2px solid rgba(237,228,207,.50); }
+.hud .icon-btn, .tool { color: var(--text-2); }
+.hud .icon-btn, .tool, .coach { background: rgba(10,18,16,.84); }
+.dock { gap: clamp(6px, 2.4vw, 12px); }
+.tools {
+  gap: 0; border: 1px solid var(--line-2); border-radius: 4px;
+  background: rgba(10,18,16,.79);
+}
+.tool { border: 0; border-radius: 0; background: transparent; }
+.tool + .tool { border-inline-start: 1px solid var(--line-2); }
+.tool:focus-visible { z-index: 1; }
+.rotations {
+  position: relative; display: flex; padding: 1px; border: 1px solid rgba(237,228,207,.52);
+  border-radius: 4px; background: #172923;
+}
+.turn-label {
+  position: absolute; z-index: 1; inset-block-start: -7px; inset-inline-start: 50%;
+  transform: translateX(-50%); pointer-events: none; padding: 0 5px;
+  background: #172923; color: var(--bone); border-radius: 2px;
+  font: 500 10px/13px var(--sans); white-space: nowrap;
+}
+.hud .icon-btn.rot {
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  min-width: 62px; width: clamp(62px, 17vw, 78px); height: 46px; border: 0;
+  background: transparent; color: var(--bone); border-radius: 2px;
+  font: 500 11.5px/1.1 var(--sans);
+}
+.hud .icon-btn.rot + .icon-btn.rot { border-inline-start: 1px solid var(--line-2); }
+.hud .icon-btn.rot[disabled] { opacity: .48; }
+.hud .icon-btn.rot .ic { width: 23px; height: 23px; }
+.hud .icon-btn.rot:focus-visible { z-index: 1; outline: 2px solid var(--bone); outline-offset: -2px; }
+.hud .icon-btn.rot:not(:disabled):active { background: #2B463C; }
+@media (hover: hover) {
+  .hud .icon-btn.rot:not(:disabled):hover { background: #2B463C; }
+}
+.coach { border-inline-start: 2px solid var(--mint); }
+.coach.coach-first p { display: block; overflow: visible; font-size: 14px; }
+.coach-x { color: var(--text-2); }
+
+/* Chapter map: keep map drawing secondary to the available puzzle. */
+.screen[data-screen="levels"] {
+  background: radial-gradient(ellipse at 50% 8%, #152720, #0A1210 70%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.screen[data-screen="levels"] .page { max-width: 508px; }
+.screen[data-screen="levels"] .page-head {
+  padding-bottom: 14px; border-bottom: 1px solid var(--line-2);
+}
+.cm-side small {
+  border: 1px solid var(--line-2); padding: 3px 6px; color: var(--text-2);
+  background: var(--ink-0); border-radius: 2px;
+}
+.cm-node.locked:not(.pro) .cm-dot { color: var(--text-3); }
+.cm-node.current .cm-dot { background: var(--bone); border-color: var(--bone); color: var(--ink-0); }
+.cm-node.current::after { animation: none; }
+.cm-node.done .cm-dot { background: var(--ink-2); border-color: var(--edge); color: var(--bone); }
+
+/* Keep all win controls reachable on shallow/zoomed viewports. */
+.win-card { max-height: min(68dvh, 360px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.win-card > * { flex-shrink: 0; }
+@media (max-height: 440px) {
+  .win-card { max-height: calc(100dvh - var(--sat) - var(--sab) - 24px); }
+}
+
+/* The wide board can reach under a centered coach at some angles. Keep
+   HUD and coach in one top rail while the tutorial is present. */
+@media (min-aspect-ratio: 5/4) {
+  .hud:has(.coach:not([hidden])) .hud-top { align-self: flex-start; width: min(47%, 410px); }
+  .hud-title { padding-inline: 8px; }
+  .chip { min-width: 52px; padding-inline: 8px; }
+  .coach, .coach.coach-first {
+    top: 0; left: auto; right: 0; width: min(51%, 390px); max-width: none;
+    min-height: 0; padding: 1px 3px 1px 10px; gap: 3px;
+  }
+  .coach-art { display: none; }
+  .coach-body p, .coach.coach-first p { font-size: 13px; }
+}

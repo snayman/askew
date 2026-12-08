@@ -37,8 +37,8 @@
     <symbol id="i-hint" viewBox="0 0 24 24"><path d="M12 3.5a5.5 5.5 0 0 0-3.2 10c.6.5 1 1.2 1 2V16.5h4.4v-1c0-.8.4-1.5 1-2A5.5 5.5 0 0 0 12 3.5z"/><path d="M10 20h4"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5v4h4"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6L4.5 10.5 9 15"/><path d="M5 10.5h9a5 5 0 0 1 0 10h-3"/></symbol>
-    <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M12 5.5a7 7 0 1 1-6.4 4.2"/><path d="M5.2 4.6l.4 5.1 5.1-.5"/></symbol>
-    <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M12 5.5a7 7 0 1 0 6.4 4.2"/><path d="M18.8 4.6l-.4 5.1-5.1-.5"/></symbol>
+    <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M19.5 9.5c0-3-3.4-5.3-7.5-5.3S4.5 6.5 4.5 9.5m0 0 4.2-1.1M4.5 9.5 3 5.4M12 11.6l7.5 4.2L12 20l-7.5-4.2z"/></symbol>
+    <symbol id="i-rotr" viewBox="0 0 24 24"><use href="#i-rotl" transform="translate(24 0) scale(-1 1)"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4L18.5 12z" fill="currentColor"/></symbol>
     <symbol id="i-levels" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="4.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2 1-1.2 1.8"/><path d="M12 16.7v.1"/></symbol>
@@ -135,13 +135,16 @@
         <div class="toast glass" id="toast" role="status" aria-live="polite"></div>
         <div class="dead glass" id="dead" role="alert" hidden><p id="dead-t"></p><div class="dead-a" id="dead-a"></div></div>
         <div class="dock">
-          <button class="icon-btn rot" id="h-rotl" data-i18n-aria="hud.rotl"><svg class="ic"><use href="#i-rotl"/></svg></button>
+          <div class="rotations" role="group" aria-labelledby="turn-label">
+            <span class="turn-label" id="turn-label" data-i18n="hud.turn"></span>
+            <button class="icon-btn rot" id="h-rotl" data-i18n-aria="hud.rotl"><svg class="ic" aria-hidden="true"><use href="#i-rotl"/></svg><span data-i18n="hud.left"></span></button>
+            <button class="icon-btn rot" id="h-rotr" data-i18n-aria="hud.rotr"><svg class="ic" aria-hidden="true"><use href="#i-rotr"/></svg><span data-i18n="hud.right"></span></button>
+          </div>
           <div class="tools glass">
             <button class="tool" id="h-undo" data-i18n-aria="hud.undo" data-i18n-title="hud.undo"><svg class="ic"><use href="#i-undo"/></svg></button>
             <button class="tool" id="h-hint" data-i18n-aria="hud.hint" data-i18n-title="hud.hint"><svg class="ic"><use href="#i-hint"/></svg><i class="badge" id="h-hints" hidden></i></button>
             <button class="tool" id="h-reset" data-i18n-aria="hud.reset" data-i18n-title="hud.reset"><svg class="ic"><use href="#i-restart"/></svg></button>
           </div>
-          <button class="icon-btn rot" id="h-rotr" data-i18n-aria="hud.rotr"><svg class="ic"><use href="#i-rotr"/></svg></button>
         </div>
       </div>
     </div>

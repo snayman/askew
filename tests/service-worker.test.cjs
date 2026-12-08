@@ -6,16 +6,17 @@ const source = fs.readFileSync(require.resolve('../sw.js'), 'utf8');
 const scope = 'https://app.example.invalid/askew/';
 
 function worker({ fetch, cache, keys = [], addAll = async () => {}, put = async () => {} } = {}) {
-  const handlers = {}, deleted = [], entries = [];
+  const handlers = {}, deleted = [], entries = [], opened = [];
   let claimed = false, activated = false;
   vm.runInNewContext(source, {
     URL, Response, AbortController, setTimeout, clearTimeout, fetch,
     caches: {
       keys: async () => keys,
       delete: async key => { deleted.push(key); },
-      open: async () => ({
-        addAll, match: async key => { entries.push(key); return cache; }, put,
-      }),
+      open: async name => {
+        opened.push(name);
+        return { addAll, match: async key => { entries.push(key); return cache; }, put };
+      },
     },
     self: {
       registration: { scope },
@@ -25,7 +26,7 @@ function worker({ fetch, cache, keys = [], addAll = async () => {}, put = async 
     },
   });
   return {
-    entries, deleted, get claimed() { return claimed; }, get activated() { return activated; },
+    entries, deleted, opened, get claimed() { return claimed; }, get activated() { return activated; },
     lifecycle(type) {
       let pending;
       handlers[type]({ waitUntil: p => { pending = p; } });
@@ -46,9 +47,13 @@ test('failed shell install does not replace the previous worker', async () => {
 });
 
 test('activation leaves caches from other applications alone', async () => {
-  const w = worker({ keys: ['askew-v15', 'askew-v16', 'other-app', 'askew-extras'] });
+  const keys = ['other-app', 'askew-extras', 'askew-v0'];
+  const w = worker({ keys });
+  await w.lifecycle('install');
+  assert.match(w.opened[0], /^askew-v\d+$/);
+  keys.push(w.opened[0]);
   await w.lifecycle('activate');
-  assert.deepEqual(w.deleted, ['askew-v15']);
+  assert.deepEqual(w.deleted, ['askew-v0']);
   assert.ok(w.claimed);
 });
 

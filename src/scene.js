@@ -39,7 +39,7 @@
 
     let hooks = {}, enabled = true, level = null, st = null, tiles = {}, slv = {}, seams = {}, seamPairs = [], seamA = 1;
     let ctr = new T.Vector3(), ext = [2, 2], rad = 3, az = 45, logical = 0, camAnim = null, walkS = null, win = null, hint = null, hl = null, disposed = false;
-    let zb = 1, wk = 0, wkT = 0, hh = 1, arch = null, lift = [0, 0], entry = null, camOff = 0, twTile = null, twAnim = null, time = 0, last = 0, W_ = 1, H_ = 1, figTile = null, yaw = 0, landSq = 0, drag = null, ptr = null;
+    let zb = 1, wk = 0, wkT = 0, hh = 1, arch = null, lift = [0, 0], uiZoom = 1, entry = null, camOff = 0, twTile = null, twAnim = null, time = 0, last = 0, W_ = 1, H_ = 1, figTile = null, yaw = 0, landSq = 0, drag = null, ptr = null;
     const worldDirs = (a) => ({ r: [Math.cos(a * D2R), -Math.sin(a * D2R)], f: [-Math.sin(a * D2R), -Math.cos(a * D2R)] });
 
     // ---------- build ----------
@@ -275,9 +275,9 @@
 
     // ---------- camera ----------
     function placeCam() {
-      const a = (az + camOff) * D2R, R = 60; cam.position.set(ctr.x + Math.sin(a) * COSE * R, ctr.y + SINE * R, ctr.z + Math.cos(a) * COSE * R); cam.lookAt(ctr); cam.zoom = zb * (1 - 0.3 * wk); { const sh_ = hh * (FRAME_UP + 0.36 * wk); cam.top = hh - sh_; cam.bottom = -hh - sh_; } cam.updateMatrixWorld(); cam.updateProjectionMatrix(); sun.position.copy(sunOff).applyQuaternion(cam.quaternion).add(ctr); sun.target.position.copy(ctr);
+      const a = (az + camOff) * D2R, R = 60; cam.position.set(ctr.x + Math.sin(a) * COSE * R, ctr.y + SINE * R, ctr.z + Math.cos(a) * COSE * R); cam.lookAt(ctr); cam.zoom = uiZoom * zb * (1 - 0.3 * wk); { const sh_ = hh * (FRAME_UP + 0.36 * wk); cam.top = hh - sh_; cam.bottom = -hh - sh_; } cam.updateMatrixWorld(); cam.updateProjectionMatrix(); sun.position.copy(sunOff).applyQuaternion(cam.quaternion).add(ctr); sun.target.position.copy(ctr);
     }
-    s.setLift = (fy, fx) => { lift = [fy || 0, fx || 0]; if (level) s.resize(); };
+    s.setLift = (fy, fx, zoom = 1) => { lift = [fy || 0, fx || 0]; uiZoom = zoom; if (level) s.resize(); };
     s.resize = function () {
       const r = canvas.getBoundingClientRect(); W_ = Math.max(2, r.width || canvas.clientWidth || 300); H_ = Math.max(2, r.height || canvas.clientHeight || 300);
       renderer.setSize(W_, H_, false); const asp = W_ / H_;
