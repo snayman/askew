@@ -62,7 +62,7 @@
     const tail = new T.Group(); tail.position.set(0.075, 0.335, 0.035); body.add(tail);
     const segs = []; let par = tail; const SL = 0.08;
     for (let i = 0; i < 4; i++) { const sg = new T.Group(); sg.position.y = i ? -SL : 0; const m = new T.Mesh(new T.BoxGeometry(0.06 - i * 0.008, SL + 0.004, 0.02), mS); m.position.y = -SL / 2; sg.add(m); par.add(sg); segs.push(sg); par = sg; }
-    g.userData = { body, head, tail, segs, headY: 0.435, mats: [mB, mH, mD, mS] }; return g;
+    g.userData = { torso, hat, brim, body, head, tail, segs, headY: 0.435, mats: [mB, mH, mD, mS] }; return g;
   }
 
   // Additive point pool with per-point size/alpha/colour. Attributes are plain arrays you edit, then call .flush().
@@ -82,33 +82,57 @@
 
   function makeBackground(hue) {
     const m = new T.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { hue: { value: new T.Color(hue) }, top: { value: new T.Color('#2A2540') }, bot: { value: new T.Color('#3D2F4F') }, asp: { value: 1 } },
+      depthTest: false, depthWrite: false, uniforms: { hue: { value: new T.Color(hue) }, top: { value: new T.Color('#060505') }, bot: { value: new T.Color('#0A0908') }, asp: { value: 1 }, chapter: { value: 1 } },
       vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy*2.,1.,1.);}',
-      fragmentShader: 'varying vec2 vU;uniform vec3 hue,top,bot;uniform float asp;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}' +
-        'void main(){vec3 c=mix(bot,top,smoothstep(0.,1.,vU.y));vec2 q=(vU-vec2(.5,.5))*vec2(asp,1.);' +
-        'c+=hue*.20*smoothstep(.8,0.,length(q*vec2(.9,1.15)));c+=hue*.07*smoothstep(.22,0.,abs(vU.y-.42))*smoothstep(1.,.2,abs(q.x));' +   // glow behind the scene + a faint horizon band
-        'c*=1.-.34*smoothstep(.4,1.1,length((vU-.5)*vec2(1.,1.1)));c+=(h(gl_FragCoord.xy)-.5)*.010;gl_FragColor=vec4(c,1.);}',
+      fragmentShader: `
+        varying vec2 vU;
+        uniform vec3 hue, top, bot;
+        uniform float asp, chapter;
+        float band(float d, float w) {
+          return 1.0-smoothstep(0.0,w,abs(d));
+        }
+        void main() {
+          vec2 q = vU-0.5;
+          vec2 p = q*vec2(asp,1.0)/min(asp,1.0);
+          vec3 c = mix(bot,top,smoothstep(0.0,1.0,vU.y));
+          float ink = 0.0;
+          if (chapter > 1.5) {
+            ink = 0.045*band(length(p),0.83);
+            if (chapter < 2.5) {
+              // Clock dial with twelve hour marks.
+              float r = length(p);
+              float marks = pow(max(0.0,cos(12.0*atan(p.y,p.x+0.00001))),48.0);
+              ink += 0.055*band(r-0.425,0.003)+0.085*marks*band(r-0.403,0.022);
+            } else if (chapter < 3.5) {
+              // Overlapping banks of ash.
+              float y = q.y+0.32;
+              ink += 0.036*smoothstep(-0.02,0.0,0.06*sin(7.0*q.x)-y);
+              c *= 0.72+0.28*smoothstep(-0.01,0.01,y+0.08+0.045*cos(9.0*q.x));
+            } else if (chapter < 4.5) {
+              float r = length((q-vec2(0.24,0.28))*vec2(asp,1.0)/min(asp,1.0));
+              ink += 0.105*(1.0-smoothstep(0.073,0.078,r))+0.084*band(r,0.24);
+              ink += 0.045*band(q.y-0.23+0.04*sin(6.0*q.x),0.09);
+            } else if (chapter < 5.5) {
+              // Nested temple gates.
+              vec2 a = abs(q);
+              float gate = max(a.x-0.39,q.y-0.35+0.32*a.x);
+              ink += (0.065*band(gate,0.004)+0.035*band(gate+0.025,0.003))
+                     *smoothstep(-0.42,-0.1,q.y);
+            } else if (chapter < 6.5) {
+              float d = length(vec2(p.x,p.y-0.28/min(asp,1.0)))-0.115;
+              c *= 0.32+0.68*smoothstep(-0.003,0.003,d);
+              ink += 0.16*band(d,0.005)+0.09*band(d,0.11)*step(0.0,d);
+            } else {
+              float y = abs(q.y+0.22);
+              ink += 0.085*band(y,0.004)*band(q.x,0.49);
+              ink += 0.055*band(y,0.12)*band(q.x,0.36);
+              ink += 0.045*band(y-0.042,0.003)*band(q.x,0.18);
+            }
+          }
+          gl_FragColor = vec4((c+hue*ink)*(1.0-0.32*dot(q,q)),1.0);
+        }`,
     });
     const mesh = new T.Mesh(plane(), m); mesh.renderOrder = -10; mesh.frustumCulled = false; return mesh;
-  }
-
-  // Seam: a billboard group (parts in camera plane) = glowing bridge between two tiles that touch only on screen.
-  function makeSeam() {
-    const g = new T.Group(), tex = glowTex(), p = {};
-    for (const k of ['halo', 'core', 'edge', 'd1', 'd2']) {
-      const m = new T.MeshBasicMaterial({ map: tex, color: k === 'core' ? 0xFFF8E6 : GOLD, transparent: true, opacity: 0, depthTest: false, depthWrite: false, blending: T.AdditiveBlending });
-      const me = new T.Mesh(plane(), m); me.renderOrder = 20; g.add(me); p[k] = me;
-    }
-    g.userData = p; return g;
-  }
-  // (ax,ay)/(bx,by) tile top centres relative to the seam midpoint, in camera-plane units; alpha 0..1.
-  function seamUpdate(g, ax, ay, bx, by, t, al) {
-    const p = g.userData, dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx), pulse = 0.82 + 0.18 * Math.sin(t * 3.2);
-    p.halo.rotation.z = ang; p.halo.scale.set(len * 1.2 + 0.6, 0.8, 1); p.halo.material.opacity = 0.42 * al * pulse;
-    p.core.rotation.z = ang; p.core.scale.set(len * 0.95, 0.075, 1); p.core.material.opacity = 0.95 * al;
-    p.edge.rotation.z = ang + Math.PI / 2; p.edge.scale.set(1.15, 0.34, 1); p.edge.material.opacity = 0.75 * al * pulse;
-    [p.d1, p.d2].forEach((d, i) => { const u = (t * 0.55 + i * 0.5) % 1; d.position.set(ax + dx * u, ay + dy * u, 0); d.scale.set(0.2, 0.2, 1); d.material.opacity = al * Math.sin(Math.PI * u); });
-    g.visible = al > 0.01;
   }
 
   // ---------- architecture (purely visual) ----------
@@ -187,5 +211,5 @@
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); return geo;
   }
 
-  root.W = root.W || {}; root.W.SceneFx = { archGeo, GOLD, bevelGeo, glowTex, glowSprite, arrowTex, makeFigure, fxPoints, makeBackground, makeSeam, FIT, seamUpdate, plane };
+  root.W = root.W || {}; root.W.SceneFx = { archGeo, GOLD, bevelGeo, glowTex, glowSprite, arrowTex, makeFigure, fxPoints, makeBackground, FIT, plane };
 })(typeof window !== 'undefined' ? window : globalThis);

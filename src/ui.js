@@ -74,10 +74,10 @@
   }
 
   // ---- chapter map: each chapter is a small drawn island (SVG, no filters), tinted by its own hue (see .cm.cN in theme.css), with its levels as nodes along a path ----
-  const CM_W = 320, CM_COLS = [56, 160, 264], CM_PITCH = 62, CM_TOP = 36;
+  const CM_W = 320, CM_COLS = [56, 160, 264], CM_PITCH = 86, CM_TOP = 58;
   function mapSvg(pts, n, H, solvedFlags) {
     let sd = n * 9301 + 49297; const rnd = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280 - .5; };
-    const x0 = 14, x1 = CM_W - 14, y0 = 12, y1 = H - 40, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const x0 = 14, x1 = CM_W - 14, y0 = 12, y1 = H - 22, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     const base = [[x0 + 26, y0 + 6], [mx, y0 - 4], [x1 - 30, y0 + 8], [x1 + 4, y0 + 40], [x1 - 2, my + 20], [x1 - 24, y1 - 2], [mx + 20, y1 + 6], [x0 + 34, y1], [x0 - 4, y1 - 36], [x0 + 2, my - 10], [x0 - 2, y0 + 36]];
     const poly = base.map((q) => [Math.round(q[0] + rnd() * 14), Math.round(q[1] + rnd() * 10)]);
     const d = 'M' + poly.map((q) => q.join(' ')).join('L') + 'Z';
@@ -125,8 +125,8 @@
       const c = (W.CHAPTERS || []).find((x) => x.n === cn), inCh = W.LEVELS.map((lv, i) => ({ lv, i })).filter((o) => (o.lv.ch || 1) === cn);
       if (!inCh.length) return;
       const done = inCh.filter((o) => prog.solved[o.lv.id]).length, stars = inCh.reduce((s, o) => s + (prog.solved[o.lv.id] ? prog.solved[o.lv.id].stars : 0), 0), pwCh = inCh.every((o) => isPw(o.lv));
-      const rows = Math.ceil(inCh.length / 3), H = CM_TOP + (rows - 1) * CM_PITCH + 64;
-      const pts = inCh.map((o, k) => { const r = Math.floor(k / 3), col = r % 2 ? 2 - (k % 3) : k % 3; return [CM_COLS[col], CM_TOP + r * CM_PITCH + ((k * 7 + cn * 3) % 5 - 2) * 3]; });
+      const rows = Math.ceil(inCh.length / 3), H = CM_TOP + (rows - 1) * CM_PITCH + 78;
+      const pts = inCh.map((o, k) => { const r = Math.floor(k / 3), col = r % 2 ? 2 - (k % 3) : k % 3; return [CM_COLS[col], CM_TOP + r * CM_PITCH + ((k * 7 + cn * 3) % 5 - 2) * 1.5]; });
       const sec = doc.createElement('section'); sec.className = 'cm c' + ((cn - 1) % 7 + 1) + (pwCh ? ' pro' : '') + (done === inCh.length ? ' full' : '');
       sec.setAttribute('aria-label', t('ch.n', { n: cn }) + (c ? '. ' + V.i18n.pick(c.name) : ''));
       const line = t('chl.' + cn);
@@ -140,6 +140,7 @@
         b.className = 'cm-node' + (rec ? ' done' : '') + (open ? '' : ' locked') + (pw ? ' pro' : '') + (i === curIdx ? ' current' : '');
         b.style.left = (pts[k][0] / CM_W * 100).toFixed(2) + '%'; b.style.top = (pts[k][1] / H * 100).toFixed(2) + '%';
         b.disabled = !open && !pw;
+        if (i === curIdx) b.setAttribute('aria-current', 'step');
         b.setAttribute('aria-label', (i + 1) + '. ' + V.i18n.pick(lv.name) + ', ' + (pw ? t('levels.pro') : open ? (rec ? t('levels.best', { n: rec.best }) + ', ' + rec.stars + '/3 ★' : t('levels.new')) : t('levels.locked')));
         b.innerHTML = '<span class="cm-dot">' + (i + 1) + '</span>' + (!open || pw ? '<span class="cm-lk" aria-hidden="true">' + SVG('i-lock') + '</span>' : '') + (rec ? '<span class="cm-st" aria-hidden="true">' + [0, 1, 2].map((s) => SVG('i-star', s < rec.stars ? 'on' : '')).join('') + '</span>' : '');
         b.addEventListener('click', () => { if (pw) V.paywall.offer(); else if (open) onPick(i); }); map.appendChild(b);

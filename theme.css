@@ -410,3 +410,84 @@ h1, h2, h3, .wordmark { font-family: var(--serif); font-weight: 500; letter-spac
   .coach-art { display: none; }
   .coach-body p, .coach.coach-first p { font-size: 13px; }
 }
+
+.paper .screen[data-screen="menu"]::before {background:linear-gradient(0deg,#090807 14%,rgba(9,8,7,.82) 48%,transparent 77%);}
+
+/* The Bridge — ink, parchment and vermilion */
+.paper .hud {
+  --paper-ink: #f3e7d4;
+  --paper-muted: #cabbab;
+  color: var(--paper-ink);
+  text-shadow: 0 1px 5px #090706;
+}
+.paper .hud :is(.glass, .icon-btn, .tool, .rotations, .turn-label, #coach),
+.paper .hud .icon-btn.rot + .icon-btn.rot {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--paper-ink);
+}
+.paper .hud :is(.hud-title span, .chip-l, .turn-label) {
+  color: var(--paper-muted);
+  letter-spacing: .08em;
+}
+.paper .hud :is(.hud-title strong, .chip b) {
+  font: 500 clamp(18px, 2vw, 23px)/1.1 var(--serif);
+}
+.paper .hud :is(#coach, .toast, .dead) {
+  background: radial-gradient(ellipse closest-side, #090706ed, #090706aa 80%, transparent 145%);
+  line-height: 1.4;
+}
+.paper .hud .turn-label { inset-block-start: -14px; }
+.paper .hud .rot .ic { color: #ed7964; }
+.paper .hud .dock { gap: clamp(6px, 3vw, 32px); }
+.paper .hud .rotations { padding: 0; }
+.paper .hud .tools { gap: clamp(0px, 4vw - 15px, 12px); }
+.paper .hud :is(.icon-btn, .tool) { border-radius: 12px; }
+.paper .hud .dock button:enabled:active { background: #ad362d66; }
+@media (hover: hover) {
+  .paper .hud .dock button:enabled:hover,
+  .paper .hud .hud-top button:enabled:hover {
+    background: #f3e7d414;
+    color: #fff7eb;
+  }
+}
+@media (max-width: 380px) {
+  .paper .hud .dock { gap: 4px; }
+  .paper .hud .hud-title { padding-inline: 5px; }
+  .paper .hud .chip { min-width: 46px; padding-inline: 4px; }
+}
+.paper .hud .dock .ic { width: 23px; height: 23px; }
+@media (min-width: 375px) {
+  .paper .hud .dock button { min-width: 48px; min-height: 48px; }
+}
+
+/* Chapter atlas — folded paper and ink */
+.cm + .cm { border-top: 1px solid var(--line-2); }
+.cm-n, .cm-side small { font-size: 14px; color: var(--bone); }
+.cm-head p { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.cm-head h3 { overflow-wrap: anywhere; }
+.cm-lock .ic { color: var(--bone); }
+.cm-cliff { fill: #a38b69; }
+.cm-top { fill: #efe3c9; stroke: #fff3da; stroke-opacity: .9; }
+.cm-contour { stroke: #745a38; stroke-opacity: .24; }
+.cm-seg, .cm-start { stroke: #78674f; stroke-width: 2; }
+.cm-start { fill: #fff6df; }
+.cm-seg.on { stroke: #a52116; stroke-width: 3; }
+.cm.pro .cm-seg { opacity: 1; }
+.cm-node { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+.cm-node:disabled { opacity: 1; }
+.cm-node .cm-dot { inset: 5px; font-size: 17px; background: #fff8e6; color: #30251d; border: 1px solid #554331; }
+.cm-node.done .cm-dot { background: #352e26; border-color: #352e26; color: #fff8e6; }
+.cm-node.current .cm-dot { background: #a52116; color: white; border-color: #fff8e6; outline: 2px solid #a52116; outline-offset: 1px; }
+.cm-node.current::before { top: -8px; background: #a52116; }
+.cm-node.locked:not(.pro) .cm-dot, .cm-node.pro .cm-dot { background: #e5d7bb; color: #534634; border: 1px dashed #766449; }
+.cm-node.pro { cursor: pointer; }
+.cm-lk { right: -2px; top: -2px; width: 18px; height: 18px; background: #463a2c; border: 1px solid #fff4dc; }
+.cm-lk .ic { color: #fff8e6; width: 11px; height: 11px; }
+.cm-st { margin-top: -4px; background: #efe3c9; }
+.cm-st .ic { width: 12px; height: 12px; color: #716046; }
+.cm-st .ic.on { color: #962116; fill: currentColor; stroke: currentColor; }
+.cm-node:focus-visible .cm-dot { outline: 3px solid #231c16; outline-offset: 3px; }

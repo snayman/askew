@@ -6,8 +6,23 @@
   // ---------- save ----------
   const defSave = () => ({ v: 1, solved: {}, tut: {}, curs: {}, last: '', daily: null, owned: false, hu: {}, set: { lang: /^ru|^uk|^be/i.test(navigator.language || 'ru') ? 'ru' : 'en', sound: true, music: true, haptics: true } });
   let save = defSave();
-  try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); if (r && r.v === 1) { const d = defSave(); save = { v: 1, solved: r.solved || {}, tut: r.tut || {}, curs: r.curs || (r.cur && r.cur.id ? { [r.cur.id]: r.cur } : {}), last: r.last || (r.cur && r.cur.id) || '', daily: r.daily || null, owned: !!r.owned, hu: r.hu || {}, set: Object.assign(d.set, r.set || {}) }; } } catch (e) { /* private mode */ }
-  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
+  try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); if (r && r.v === 1) { const d = defSave(); save = { v: 1, solved: r.solved || {}, tut: r.tut || {}, curs: r.curs || (r.cur && r.cur.id ? { [r.cur.id]: r.cur } : {}), last: r.last || (r.cur && r.cur.id) || '', daily: r.daily || null, dailyHintDay: r.dailyHintDay, owned: !!r.owned, hu: r.hu || {}, set: Object.assign(d.set, r.set || {}) }; } } catch (e) { /* private mode */ }
+  let saveFailed = false;
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(save));
+      saveFailed = false;
+    } catch (error) {
+      if (saveFailed) return;
+      saveFailed = true;
+      console.warn('Progress save failed', error);
+      setTimeout(() => {
+        if (saveFailed) UI.toast(save.set.lang === 'ru'
+          ? 'Не удалось сохранить прогресс. Проверьте свободное место и доступ к хранилищу.'
+          : 'Progress could not be saved. Check free space and storage permissions.', 6000);
+      }, 0);
+    }
+  }
   let idleAt = Date.now(); const bumpIdle = () => { idleAt = Date.now(); };
   const RM = !!(root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const SID = Math.random().toString(36).slice(2, 10);
@@ -53,25 +68,31 @@
     $('offer-buy').textContent = t('pw.buy') + (V.store && V.store.price ? ' · ' + V.store.price() : '');
     $('offer').hidden = false; track('paywall_view', {});
   }
-  async function storeDo(fn, okKey) {
-    try { if (await fn()) { save.owned = true; persist(); track('purchase_ok', {}); offerMsg(okKey, true); setTimeout(() => { $('offer').hidden = true; refreshText(); }, 900); } else offerMsg('pw.bad'); }
+  let storeConfirmed = false;
+  async function storeDo(fn, event) {
+    try { if (await fn()) { storeConfirmed = true; save.owned = true; persist(); track(event, {}); offerMsg('pw.on', true); setTimeout(() => { $('offer').hidden = true; refreshText(); }, 900); } else offerMsg('pw.bad'); }
     catch (e) { offerMsg('pw.bad'); }
   }
-  if (V.store && V.store.owned) V.store.owned().then((o) => { if (o && !save.owned) { save.owned = true; persist(); refreshText(); } }).catch(() => {});
+  if (V.store && V.store.owned) Promise.resolve().then(() => V.store.owned()).then((owned) => {
+    // A late startup check must not override a newer purchase or restore.
+    if (storeConfirmed || typeof owned !== 'boolean' || owned === save.owned) return;
+    save.owned = owned;
+    persist();
+    refreshText();
+  }).catch((error) => console.warn('Ownership check failed', error));
   V.paywall = { locked: lockedLv, offer: () => showOffer() };
 
   // ---------- scene ----------
   let scene = null;
   const noop = () => {};
-  const Null = { setHooks: noop, setLevel: noop, setState: noop, setCam: noop, getCam: () => 0, walk: (p, s, d) => d && d(), setSeams: noop, highlightTile: noop, pulseHint: noop, playWin: (d) => d && d(), pick: noop, isBusy: () => false, busy: () => false, setInputEnabled: noop, frame: noop, resize: noop, setLift: noop, setScale: noop, teleport: noop, screenOf: () => null, dispose: noop };
+  const Null = { setHooks: noop, setLevel: noop, setState: noop, setCam: noop, getCam: () => 0, walk: (p, s, d) => d && d(), highlightTile: noop, pulseHint: noop, playWin: (d) => d && d(), pick: noop, isBusy: () => false, busy: () => false, setInputEnabled: noop, frame: noop, resize: noop, setLift: noop, setScale: noop, teleport: noop, screenOf: () => null, dispose: noop };
   let noGL = false;
   try { scene = root.W.Scene.create($('game')); } catch (e) { console.error('Scene unavailable', e); scene = Null; noGL = true; }
 
   // ---------- game state ----------
-  let li = 0, level = LV[0], st = W.initial(level), undo = [], moves = 0, turns = 0, hints = 0, walking = false, won = false, hlTimer = 0, seamN = 0, lastStars = 3, barTimer = 0, t0 = 0, daily = false, dailyDay = 0, trail = '';
-  let lastHint = '', coachStep = null, hintArm = 0, walkPre = null, walkId = 0; const tipSeen = {}; // 'rot' | 'seam' | 'goal' | 'lever' | 'slider' | null
+  let li = 0, level = LV[0], st = W.initial(level), undo = [], moves = 0, turns = 0, hints = 0, walking = false, won = false, hlTimer = 0, lastStars = 3, barTimer = 0, t0 = 0, daily = false, dailyDay = 0, trail = '';
+  let lastHint = '', coachStep = null, hintArm = 0, walkPre = null, walkId = 0;
   const playing = () => UI.cur() === 'play';
-  const seams = () => { const p = W.visualPairs(level, st); scene.setSeams(p); return p; };
   const clearHl = () => { clearTimeout(hlTimer); scene.highlightTile(null); };
   const hl = (id, ms) => { scene.highlightTile(id); clearTimeout(hlTimer); hlTimer = setTimeout(() => scene.highlightTile(null), ms || 3500); };
   const snap = () => { undo.push({ st, moves, turns, trail }); if (undo.length > 50) undo.shift(); };
@@ -85,7 +106,7 @@
   }
   function hideBar() { clearTimeout(barTimer); $('dead').hidden = true; }
   // Remember where the player is, so leaving the level (or closing the tab) never loses the progress.
-  function saveCur() { if (daily) return; if (won) delete save.curs[level.id]; else if (moves + turns + undo.length > 0) { save.curs[level.id] = { id: level.id, st: walking && walkPre ? walkPre.st : st, undo, moves, turns, hints, trail }; save.last = level.id; } else delete save.curs[level.id]; persist(); }   // one saved position per level
+  function saveCur() { if (daily) return; if (won) delete save.curs[level.id]; else if (moves + turns + undo.length + hints > 0) { save.curs[level.id] = { id: level.id, st: walking && walkPre ? walkPre.st : st, undo, moves, turns, hints, trail }; save.last = level.id; } else delete save.curs[level.id]; persist(); }   // one saved position per level
   // After a walk ends: if the level can no longer be won (a crumbled tile, a lever used too early), say so instead of leaving the player lost.
   function checkDead() {
     if (won || walking || !playing()) return;
@@ -102,59 +123,28 @@
 
   // ---------- coach ----------
   const desk = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
-  // ---------- ghost hand (first level): shows the gesture and the tap instead of explaining ----------
-  let ghostOn = false, ghostT = 0, ghostHideT = 0, demoing = false;
+  // One gesture demonstration on the first visit.
+  let ghostOn = false, ghostT = 0, ghostHideT = 0;
   function ghostStop() {
     ghostOn = false; clearTimeout(ghostT); clearTimeout(ghostHideT);
     const g = $('ghost'); g.hidden = true; g.className = 'ghost';
-    // A preview never changes the player's state, undo history, or save.
-    if (demoing) { demoing = false; scene.setCam(st.cam, false); seams(); }
   }
-  function ghostAt(cls, x, y, ms, then) {
+  function ghostAt(cls, x, y, ms) {
     const g = $('ghost'); clearTimeout(ghostHideT);
     g.hidden = false; g.style.left = x + 'px'; g.style.top = y + 'px'; g.className = 'ghost';
     void g.offsetWidth; g.className = 'ghost ' + cls;
-    ghostHideT = setTimeout(() => { g.hidden = true; if (then) then(); }, ms);
+    ghostHideT = setTimeout(() => { g.hidden = true; }, ms);
   }
   function ghostRot() {
-    if (!ghostOn || !playing() || walking || won || (coachStep !== 'rot' && coachStep !== 'rot2')) return ghostStop();
-    const sol = W.solve(level, 60, st), a = sol && sol.actions[0]; if (!a || a.t !== 'rot') return ghostStop();
-    const preview = W.rotate(st, a.dir), r = $('game').getBoundingClientRect();
-    ghostAt('drag', r.left + r.width * 0.5, r.top + r.height * 0.7, 1500);
-    ghostT = setTimeout(() => {
-      if (!ghostOn) return;
-      demoing = true; scene.setCam(preview.cam, true); scene.setSeams(W.visualPairs(level, preview));
-      ghostT = setTimeout(() => {
-        if (!ghostOn) return;
-        demoing = false; scene.setCam(st.cam, true); seams();
-        ghostT = setTimeout(ghostRot, 1800);
-      }, 2500);
-    }, 750);
-  }
-  function ghostTap() {                           // after the seam exists: the hand taps the far ring
-    if (!ghostOn || coachStep !== 'seam' || !playing() || walking || won) return;
-    const goal = level.tiles.find((x) => x.kind === 'goal'), p = goal && scene.screenOf(goal.id); if (!p) return;
-    ghostAt('tap', p[0], p[1] - 4, 1500, () => { ghostT = setTimeout(ghostTap, 1100); });
-  }
-  function ghostCue() {
-    clearTimeout(ghostT); if (RM || coachStep === 'goal') return ghostStop();
-    ghostOn = true; ghostT = setTimeout(coachStep === 'seam' ? ghostTap : ghostRot, coachStep === 'seam' ? 500 : 2700);
+    if (!ghostOn || !playing() || walking || won || coachStep !== 'rot') return ghostStop();
+    const r = $('game').getBoundingClientRect();
+    ghostAt('drag', r.left + r.width*.5, r.top + r.height*.63, 1500);
   }
   function coachShow() {
     const C = UI.Coach;
     const first = level.id === 'W01' && !daily;
     $('coach').classList.toggle('coach-first', first);
-    if (first && coachStep) {
-      const connected = coachStep === 'seam';
-      C.show(t(connected ? 'coach.first.go' : coachStep === 'rot2' ? 'coach.first.again' : 'coach.first.turn'),
-        !connected && desk() ? t('coach.rotkey') : '', connected ? 'tap' : 'drag', true);
-      ghostCue();
-      return;
-    }
-    if (coachStep === 'rot') C.show(t('coach.rot'), desk() ? t('coach.rotkey') : '', 'drag');
-    else if (coachStep === 'rot2') C.show(t('coach.seamno'), desk() ? t('coach.rotkey') : '', 'drag');
-    else if (coachStep === 'seam') C.show(t('coach.seam'), '', 'tap');
-    else if (coachStep === 'goal') C.show(t('coach.goal'), '', 'tap');
+    if (first && coachStep === 'rot') C.show(t('coach.first.turn'), desk() ? t('coach.rotkey') : '', 'drag', true);
     else if (coachStep === 'lever') C.show(t('coach.lever'), '', 'tap');
     else if (coachStep === 'warp') C.show(t('coach.warp'), '', 'tap');
     else if (coachStep === 'twin') C.show(t('coach.twin'), '', 'tap');
@@ -168,25 +158,12 @@
   function coachDone() { ghostStop(); if (coachStep && TUT[level.id] && !daily) { save.tut[TUT[level.id]] = 1; persist(); } coachStep = null; UI.Coach.hide(); }
   function coachInit() {
     const k = TUT[level.id]; coachStep = null;
-    if (k && !save.tut[k] && !daily) coachStep = level.id === 'W01' ? firstCoachStep() : level.id === 'W03' ? 'lever' : level.id === 'W05' ? 'crumble' : level.id === 'W22' ? 'phase' : level.id === 'W28' ? 'toggle' : level.id === 'W49' ? 'warp' : level.id === 'W58' ? 'twin' : 'slider';
+    if (k && !save.tut[k] && !daily) coachStep = level.id === 'W01' ? (moves || turns ? null : 'rot') : level.id === 'W03' ? 'lever' : level.id === 'W05' ? 'crumble' : level.id === 'W22' ? 'phase' : level.id === 'W28' ? 'toggle' : level.id === 'W49' ? 'warp' : level.id === 'W58' ? 'twin' : 'slider';
     coachShow();
-    // a given tip text shows once per chapter per session
-    if (!coachStep && !won) setTimeout(() => { if (playing() && !coachStep && !moves) { const tx = pick(level.hint), tk = (level.ch || 1) + '|' + tx; if (tx && !tipSeen[tk]) { tipSeen[tk] = 1; UI.toast(tx, 4600); } } }, 600);
-  }
-  function firstCoachStep() {
-    const goal = level.tiles.find(tile => tile.kind === 'goal');
-    return goal && plan(goal.id) ? 'seam' : turns ? 'rot2' : 'rot';
-  }
-  function syncFirstCoach() {
-    if (level.id !== 'W01' || daily || !coachStep) return;
-    const next = firstCoachStep();
-    if (next !== coachStep) { coachStep = next; coachShow(); }
-    else ghostCue();
-  }
-  function coachRotated(n) {
-    if (level.id === 'W01' && !daily) { syncFirstCoach(); return; }
-    if (coachStep === 'rot' || coachStep === 'rot2' || coachStep === 'seam') {
-      const was = coachStep; coachStep = n > 0 ? 'seam' : 'rot2'; if (was !== coachStep || was === 'rot2') coachShow();
+    if (coachStep === 'rot') {
+      save.tut[k] = 1;
+      persist();
+      if (!RM) { ghostOn = true; ghostT = setTimeout(ghostRot, 5100); }
     }
   }
 
@@ -198,8 +175,8 @@
     trail += 'T'; clearHl(); hideBar();
     if (viaButton) scene.setCam(c, true);
     if (level.tiles.some((x) => x.kind === 'phase')) scene.setState(st, true);
-    const n = seams().length; if (n > seamN) A.play('near'); else A.play('flip'); seamN = n; A.haptic('tap');
-    coachRotated(n); if (coachStep === 'phase') coachDone(); hud(); saveCur();
+    A.play('flip'); A.haptic('tap');
+    if (coachStep === 'rot' || coachStep === 'phase') coachDone(); hud(); saveCur();
   }
   const rotate = (dir) => applyCam((st.cam + dir + W.CAMS) % W.CAMS, true);
 
@@ -223,39 +200,38 @@
     const path = plan(id);
     if (!path) { hl(id, 600); A.play('coach'); A.haptic('tap'); say('toast.blocked'); return; }
     walkPre = { st, moves, turns, trail }; const wid = ++walkId; walking = true; hideBar(); scene.setInputEnabled(false);   // the move is counted when the walk completes
-    if (level.id === 'W01' && !daily) ghostStop();
-    else if (coachStep === 'seam') { coachStep = 'goal'; coachShow(); }
+    if (coachStep === 'rot') coachDone();
     hud();
     scene.walk(path, (tid) => {
       if (wid !== walkId) return;
       const prev = st; st = W.step(level, st, tid); A.play('step'); A.haptic('step');
-      if (st.tile !== tid) { scene.teleport(st.tile); seams(); A.play('warp'); A.haptic('tap'); if (coachStep === 'warp') coachDone(); }
-      if (st.tw !== prev.tw) { scene.setState(st, true); seams(); A.play('twin'); }
-      if (Object.keys(st.gone).length !== Object.keys(prev.gone || {}).length) { scene.setState(st, true); seams(); A.play('side'); if (coachStep === 'crumble') coachDone(); }
+      if (st.tile !== tid) { scene.teleport(st.tile); A.play('warp'); A.haptic('tap'); if (coachStep === 'warp') coachDone(); }
+      if (st.tw !== prev.tw) { scene.setState(st, true); A.play('twin'); }
+      if (Object.keys(st.gone).length !== Object.keys(prev.gone || {}).length) { scene.setState(st, true); A.play('side'); if (coachStep === 'crumble') coachDone(); }
       if (Object.keys(st.sw).length !== Object.keys(prev.sw).length) {
-        const on = Object.keys(st.sw).length > Object.keys(prev.sw).length; scene.setState(st, true); seams(); A.play(on ? 'unlock' : 'side'); say(on ? 'toast.gate' : 'toast.gateoff', null, 1800);
+        const on = Object.keys(st.sw).length > Object.keys(prev.sw).length; scene.setState(st, true); A.play(on ? 'unlock' : 'side'); say(on ? 'toast.gate' : 'toast.gateoff', null, 1800);
         if (coachStep === 'lever' || coachStep === 'toggle') coachDone();
       }
     }, () => {
       if (wid !== walkId) return;
       undo.push(walkPre); if (undo.length > 50) undo.shift(); walkPre = null; moves++; trail += 'W';
-      walking = false; scene.setInputEnabled(true); seamN = seams().length; if (coachStep === 'twin') coachDone();
-      if (W.solved(level, st)) win(); else { syncFirstCoach(); hud(); saveCur(); checkDead(); }
+      walking = false; scene.setInputEnabled(true); if (coachStep === 'twin') coachDone();
+      if (W.solved(level, st)) win(); else { hud(); saveCur(); checkDead(); }
     });
   }
   function slideBlock(id, idx) {
     if (!playing() || won || walking || idx === st.sl[id]) return;
     if (!W.canSlide(level, st, id)) { scene.setState(st, true); A.play('coach'); say('toast.fixed'); return; }
-    clearHl(); hideBar(); snap(); st = W.slide(level, st, id, idx); moves++; trail += 'S'; scene.setState(st, true); seamN = seams().length;
+    clearHl(); hideBar(); snap(); st = W.slide(level, st, id, idx); moves++; trail += 'S'; scene.setState(st, true);
     A.play('side'); A.haptic('tap'); if (coachStep === 'slider') coachDone(); hud(); saveCur(); setTimeout(checkDead, 350);
   }
   function doUndo() {
     if (!playing() || walking || won || !undo.length) return;
-    const u = undo.pop(); st = u.st; moves = u.moves; turns = u.turns || 0; trail = u.trail || ''; clearHl(); hideBar(); scene.setState(st, true); setCamAnim(st.cam); seamN = seams().length; A.play('click'); track('undo', { level: level.id }); syncFirstCoach(); hud(); saveCur(); checkDead();
+    const u = undo.pop(); st = u.st; moves = u.moves; turns = u.turns || 0; trail = u.trail || ''; clearHl(); hideBar(); scene.setState(st, true); setCamAnim(st.cam); A.play('click'); track('undo', { level: level.id }); hud(); saveCur(); checkDead();
   }
   function restart(keepHints) {
     st = W.initial(level); undo = []; moves = 0; turns = 0; trail = ''; if (!keepHints) hints = 0; won = false; walkId++; walking = false; walkPre = null; clearHl(); hideBar();
-    scene.setState(st, true); setCamAnim(st.cam); seamN = seams().length; scene.setInputEnabled(true); $('win').hidden = true; hud(); saveCur();
+    scene.setState(st, true); setCamAnim(st.cam); scene.setInputEnabled(true); $('win').hidden = true; hud(); saveCur();
   }
   // One hint per level, and it carries an idea rather than the next click: the turn to make (if any) and the tile to walk to,
   // or the lever / portal that matters next. It is spent for good on that level, so it cannot be mashed.
@@ -282,7 +258,10 @@
     }
     else { say('toast.nohint'); A.play('coach'); return; }
     if (!hints && Date.now() > hintArm) { hintArm = Date.now() + 5000; say('hint.cost', null, 4800); A.play('coach'); return; }   // first request on this level: say it costs the 2nd star, tap again to use it (no dialog)
-    save.hu[level.id] = 1; hints++; lastHint = W.key(st) + '|' + moves; persist(); track('hint', { level: level.id, n: hints });
+    save.hu[level.id] = 1; hints++; lastHint = W.key(st) + '|' + moves;
+    if (daily) { save.dailyHintDay = dailyDay; persist(); }
+    else saveCur();
+    track('hint', { level: level.id, n: hints });
     A.play('hint'); const hb = $('h-hint'); hb.classList.remove('glow'); void hb.offsetWidth; hb.classList.add('glow'); clearHl();
     if (n) scene.pulseHint(n === 3 ? 'rotate-right' : dirL ? 'rotate-left' : 'rotate-right');
     if (tile) hl(tile, 7000);
@@ -370,9 +349,10 @@
   function startLevel(i, opts) {
     if (lockedLv(LV[i])) { showOffer(); return; }
     ghostStop(); photo(false); daily = !!(opts && opts.daily); dailyDay = daily ? opts.day || dayNo() : 0; li = i; level = daily ? Object.assign({}, LV[i], { cam: opts.cam || 0 }) : LV[i]; st = W.initial(level); trail = ''; undo = []; moves = 0; turns = 0; hints = 0; walkId++; walking = false; walkPre = null; hintArm = 0; won = false; bgOn = false; clearHl(); hideBar(); t0 = Date.now();
+    if (daily && save.dailyHintDay === dailyDay) hints = 1;
     const c = daily ? null : save.curs[level.id]; if (c && c.id === level.id && c.st && LV[i].tiles.some((x) => x.id === c.st.tile)) { st = c.st; undo = c.undo || []; moves = c.moves || 0; turns = c.turns || 0; hints = c.hints || 0; trail = c.trail || ''; }
     $('win').hidden = true; $('toast').classList.remove('is-on');
-    scene.setLevel(level); scene.setState(st, false); scene.setCam(st.cam, false); seamN = seams().length; scene.setInputEnabled(true);
+    scene.setLevel(level); scene.setState(st, false); scene.setCam(st.cam, false); scene.setInputEnabled(true);
     bumpIdle(); track('level_start', { level: level.id, daily, resumed: moves + turns > 0 });
     A.music && A.music.setChapter((level.ch || 1) - 1); UI.go('play'); hud(); coachInit(); if (moves + turns > 0) setTimeout(checkDead, 400);
     trans(); if (noGL) UI.toast(t('gl.none'), 600000);
@@ -388,12 +368,12 @@
   // ---------- menu backdrop: level 1 turns slowly behind the menu ----------
   let bgOn = false, bgCam = 0;
   function backdrop() {
-    if (bgOn || playing()) return; bgOn = true; bgCam = 0;
-    const s0 = W.initial(LV[0]); scene.setLevel(LV[0]); scene.setState(s0, false); scene.setCam(0, false); scene.setSeams([]); scene.setInputEnabled(false);
+    if (bgOn || playing()) return; bgOn = true; bgCam = LV[0].cam;
+    const s0 = W.initial(LV[0]); scene.setLevel(LV[0]); scene.setState(s0, false); scene.setCam(bgCam, false); scene.setInputEnabled(false);
   }
   setInterval(() => {
     if (RM || !bgOn || playing() || document.hidden || UI.cur() === 'splash') return;
-    bgCam = (bgCam + 1) % 4; scene.setCam(bgCam, true); scene.setSeams(W.visualPairs(LV[0], Object.assign(W.initial(LV[0]), { cam: bgCam })));
+    bgCam = (bgCam + 1) % 4; scene.setCam(bgCam, true);
   }, 4200);
 
   // ---------- scene hooks ----------
@@ -430,12 +410,12 @@
   $('m-ok').addEventListener('click', () => { const s = save.set, ow = save.owned; save = defSave(); save.set = s; save.owned = ow; persist(); $('modal').hidden = true; refreshText(); });
 
   $('b-pro').addEventListener('click', () => { if (!unlockedAll()) showOffer(); });
-  $('offer-buy').addEventListener('click', () => V.store && storeDo(() => V.store.buy(), 'pw.on'));
-  $('offer-restore').addEventListener('click', () => V.store && storeDo(() => V.store.restore(), 'pw.on'));
+  $('offer-buy').addEventListener('click', () => V.store && storeDo(() => V.store.buy(), 'purchase_ok'));
+  $('offer-restore').addEventListener('click', () => V.store && storeDo(() => V.store.restore(), 'restore_ok'));
   $('offer-x').addEventListener('click', () => { $('offer').hidden = true; });
   function proRows() { $('b-pro').hidden = !gateOn(); $('t-pro').textContent = unlockedAll() ? t('pw.active') : t('pw.open') }
   // Stuck for a while? Offer the hint button instead of leaving the player alone.
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, e => { if (ev === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return; bumpIdle(); if (ghostOn) { ghostStop(); ghostT = setTimeout(() => { if (level.id === 'W01' && !daily && ['rot', 'rot2', 'seam'].includes(coachStep) && playing() && !walking) ghostCue(); }, 7000); } }, true));
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, e => { if (ev === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return; bumpIdle(); if (ghostOn) ghostStop(); }, true));
   setInterval(() => {
     if (!playing() || won || walking || document.hidden || UI.Coach.on || !$('dead').hidden || !$('offer').hidden) return;
     if (Date.now() - idleAt > 25000 && !save.hu[level.id]) { idleAt = Date.now(); say('hint.idle', null, 4800); const hb = $('h-hint'); hb.classList.remove('glow'); void hb.offsetWidth; hb.classList.add('glow'); track('idle', { level: level.id }); }
@@ -462,7 +442,7 @@
     if (!moves && !turns && !undo.length) return;
     const back = { st, undo, moves, turns, hints, trail }; track('restart', { level: level.id, moves });
     restart(true); A.play('flip'); coachInit();
-    showBar('bar.reset', [{ k: 'bar.restore', fn: () => { st = back.st; undo = back.undo; moves = back.moves; turns = back.turns; hints = back.hints; trail = back.trail; scene.setState(st, true); setCamAnim(st.cam); seamN = seams().length; hud(); saveCur(); } }], 6000);
+    showBar('bar.reset', [{ k: 'bar.restore', fn: () => { st = back.st; undo = back.undo; moves = back.moves; turns = back.turns; hints = back.hints; trail = back.trail; scene.setState(st, true); setCamAnim(st.cam); hud(); saveCur(); } }], 6000);
   });
   $('coach-x').addEventListener('click', coachDone);
   $('win-next').addEventListener('click', () => startLevel(li + 1));
@@ -494,12 +474,22 @@
   UI.on('play', () => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });
   root.addEventListener('resize', () => scene.resize());
   // Schedule the next frame FIRST and isolate errors: one bad frame must never stop the loop (that would freeze the whole game).
-  // Frame loop: idle scenes are drawn at ~30 fps to save battery; if moving frames keep taking too long the render resolution steps down (never back up).
-  let fLast = 0, fSlow = 0, fStep = 0; const SCALES = [1.5, 1, 0.75];
+  // Frame loop: idle scenes are drawn at ~30 fps to save battery; if moving frames keep taking too long the render resolution steps down, then recovers after sustained fast frames.
+  let fLast = 0, fSlow = 0, fStep = 0, fFast = 0; const SCALES = [2, 1.25, 1];
   (function loop(now) {
     requestAnimationFrame(loop); const dt = now - fLast;
     if (dt < 30 && !scene.busy()) return;
-    if (fLast && scene.busy() && dt < 250) { fSlow = dt > 30 ? fSlow + 1 : Math.max(0, fSlow - 2); if (fSlow > 60 && fStep < SCALES.length - 1) { fStep++; fSlow = 0; scene.setScale(SCALES[fStep]); track('perf_down', { step: fStep }); } }
+    if (fLast && scene.busy() && dt < 250) {
+      fSlow = dt > 30 ? fSlow + 1 : Math.max(0, fSlow - 2);
+      fFast = dt < 21 ? fFast + 1 : Math.max(0, fFast - 4);
+      const down = fSlow > 60 && fStep < SCALES.length - 1;
+      if (down || (fFast > 180 && fStep > 0)) {
+        fStep += down ? 1 : -1;
+        fFast = fSlow = 0;
+        scene.setScale(SCALES[fStep]);
+        track(down ? 'perf_down' : 'perf_up', {step:fStep});
+      }
+    }
     fLast = now; try { scene.frame(now); } catch (e) { if (root.console) console.error('frame error', e); }
   })(0);
 

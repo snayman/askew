@@ -6,13 +6,13 @@
   // One palette per chapter: tile faces (top, x-faces, z-faces), glow behind the scene, backdrop (deep top, light bottom); sun, sky and bounce light derive from them.
   const P = (t, l, r, glow, bgDeep, bgLight) => ({ t, l, r, glow, top: bgDeep, bot: mix(bgDeep, bgLight, 0.55), sun: mix('#FFFFFF', '#F2E6CC', 0.5), sky: mix('#C8D8CF', bgLight, 0.5), gnd: mix(bgDeep, r, 0.5) });
   const PAL = {
-    1: P('#DDD4B8', '#ABA187', '#615B49', '#EDE4CF', '#0B2D20', '#1F6A4A'),   // bone stone on deep forest green
-    2: P('#3E6B5A', '#244639', '#12281F', '#74C4A5', '#07100E', '#17402F'),   // emerald night (calmer jade)
-    3: P('#9A664E', '#6A4233', '#3A241D', '#D0713F', '#0D0A09', '#38261C'),   // rust marble, ember sky
-    4: P('#8FB5A3', '#587A6B', '#2F4A3E', '#BFE3D0', '#0C1815', '#2C5245'),   // mist
-    5: P('#B9C2BA', '#7F8A89', '#434D52', '#CFE6E8', '#091821', '#2B5A6C'),   // cold slate-teal dusk
-    6: P('#6E4650', '#442A36', '#271720', '#C45A7C', '#0C070B', '#2E1426'),   // plum-wine, desaturated
-    7: P('#C9CFCA', '#8D9490', '#4C5350', '#9FE3C8', '#09110F', '#1F322A'),   // mirror
+    1: P('#F1E5CF', '#B5A691', '#62574C', '#EBD5AA', '#060505', '#0E0C0A'),
+    2: P('#C7DFCA', '#679A83', '#254E46', '#8ADAC0', '#030B0A', '#0D382D'),
+    3: P('#F1CEB0', '#BA7456', '#623931', '#EF996E', '#100C0C', '#42271F'),
+    4: P('#DFE3FF', '#919AC8', '#474971', '#B7C7FF', '#07091C', '#282E58'),
+    5: P('#FFE1AD', '#C69354', '#674528', '#FFCA76', '#100B05', '#422908'),
+    6: P('#EBCAC6', '#A35C68', '#542537', '#FA8492', '#0F040B', '#450D25'),
+    7: P('#EEF1F2', '#A2AFBD', '#505D70', '#D6EBFF', '#070B11', '#263442'),
   };
   root.W = root.W || {};
   root.W.ScenePal = { PAL, hex, WARPC: ['#A98BFF', '#D0B6FF'], TWC: 0x5CCFE6 };

@@ -8,9 +8,18 @@
   const sh = {}; // shared geometries / materials (disposed in s.dispose)
   const SLATE = 0x5f6a86, GLASS = 0xaec3e6;
 
+  // Landscape 1280x720 or portrait 720x1280. Limit oversampling on large
+  // displays and avoid allocating a huge back buffer for a very thin window.
+  function renderRatio(w, h, dpr, quality) {
+    const short = Math.min(w,h), long = Math.max(w,h);
+    const floor = Math.max(720/short,1280/long);
+    const preferred = Math.max(dpr, long <= 900 ? 2 : 1.5);
+    const budget = Math.sqrt(2400000/(w*h));
+    return Math.min(3, budget, Math.max(floor, Math.min(preferred, quality)));
+  }
   function create(canvas) {
     const s = { reduced: root.__reduced != null ? !!root.__reduced : RMOT }, pr = Math.min(root.devicePixelRatio || 1, 1.5), COSE = Math.cos(W.EL * D2R), SINE = Math.sin(W.EL * D2R);
-    const renderer = new T.WebGLRenderer({ canvas, antialias: (root.devicePixelRatio || 1) < 1.75, powerPreference: 'high-performance' });
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(pr); renderer.setClearColor(0x0B0D14); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 300), world = new T.Group();
     scene.add(cam, world);
@@ -20,13 +29,18 @@
     const rim = new T.DirectionalLight(0x9ab8ff, 0.18); rim.position.set(5, 2, -2); cam.add(rim, rim.target); // light lives in camera space
     
     sh.rim = new T.BufferGeometry().setFromPoints([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]].map((p) => new T.Vector3(p[0] * 0.455, 0, p[1] * 0.455)));
-    sh.disc = new T.CircleGeometry(0.26, 28); sh.ring = new T.RingGeometry(0.33, 0.41, 40); sh.torus = new T.TorusGeometry(0.27, 0.028, 8, 36); sh.plate = new T.CylinderGeometry(0.23, 0.25, 0.06, 20);
-    sh.rail = new T.CylinderGeometry(0.014, 0.014, 1, 6); sh.grip = new T.BoxGeometry(0.34, 0.012, 0.035);
+    sh.disc = new T.CircleGeometry(0.26, 28); sh.ring = new T.RingGeometry(0.33, 0.41, 40); sh.torus = new T.TorusGeometry(0.27, 0.039, 8, 36); sh.plate = new T.CylinderGeometry(0.23, 0.25, 0.06, 20);
+    sh.grip = new T.BoxGeometry(0.34, 0.012, 0.035);
     sh.dark = new T.MeshBasicMaterial({ map: FX.glowTex(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false });
     const goldMat = (o) => new T.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: o, depthWrite: false, blending: T.AdditiveBlending });
 
-    const fig = FX.makeFigure(); fig.visible = false; world.add(fig); fig.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    const FIG = 1.12; const figScale = (k) => fig.scale.setScalar(k * FIG), fig2Scale = (k) => fig2.scale.setScalar(k * FIG);
+    let paper=false;
+    const {map:stock,bumpMap:relief}=W.fibres(), flakes=W.Paper.flakes(cam);
+    const fig=W.paperFigure();
+    fig.visible=false;
+    world.add(fig);
+    fig.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+    const FIG = 1.31; const figScale = (k) => fig.scale.setScalar(k * (paper ? 1.34 : FIG)), fig2Scale = (k) => fig2.scale.setScalar(k * FIG);
     const fig2 = FX.makeFigure({ body: 0xD0E4EE, hood: 0xB2CAD6, head: 0x0A1218, bodyE: 0x0a1820, scarf: TWC, scarfE: 0x0f3040 }); fig2.visible = false; world.add(fig2); fig2.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const shadow2 = new T.Mesh(FX.plane(), sh.dark); shadow2.rotation.x = -Math.PI / 2; shadow2.visible = false; world.add(shadow2);
     const shadow = new T.Mesh(FX.plane(), sh.dark); shadow.rotation.x = -Math.PI / 2; world.add(shadow);
@@ -37,17 +51,17 @@
     const sp = { v: new Float32Array(120 * 3), life: new Float32Array(120), max: new Float32Array(120), n: 0 };
     const md = []; for (let i = 0; i < 44; i++) md.push([Math.random(), Math.random(), Math.random(), Math.random() * 6.28]);
 
-    let hooks = {}, enabled = true, level = null, st = null, tiles = {}, slv = {}, seams = {}, seamPairs = [], seamA = 1;
+    let hooks = {}, enabled = true, level = null, st = null, tiles = {}, slv = {};
     let ctr = new T.Vector3(), ext = [2, 2], rad = 3, az = 45, logical = 0, camAnim = null, walkS = null, win = null, hint = null, hl = null, disposed = false;
     let zb = 1, wk = 0, wkT = 0, hh = 1, arch = null, lift = [0, 0], uiZoom = 1, entry = null, camOff = 0, twTile = null, twAnim = null, time = 0, last = 0, W_ = 1, H_ = 1, figTile = null, yaw = 0, landSq = 0, drag = null, ptr = null;
     const worldDirs = (a) => ({ r: [Math.cos(a * D2R), -Math.sin(a * D2R)], f: [-Math.sin(a * D2R), -Math.cos(a * D2R)] });
 
     // ---------- build ----------
     function clearWorld() {
-      for (const k in tiles) { world.remove(tiles[k].g); if (tiles[k].cracks) tiles[k].cracks.geometry.dispose(); tiles[k].g.traverse((c) => { if (c.material && !Object.values(sh).includes(c.material)) c.material.dispose(); }); }
+      for (const k in tiles) { world.remove(tiles[k].g); for(const g of tiles[k].reliefs || []) g.dispose(); if (tiles[k].paper) tiles[k].body.geometry.dispose(); if (tiles[k].cracks) tiles[k].cracks.geometry.dispose(); tiles[k].g.traverse((c) => { if (c.material && !Object.values(sh).includes(c.material)) c.material.dispose(); }); }
       for (const o of world.children.slice()) if (o.userData.lvl) { world.remove(o); o.traverse((c) => { if (c.material && !Object.values(sh).includes(c.material)) c.material.dispose(); }); }
       if (arch) { world.remove(arch); arch.geometry.dispose(); arch.material.dispose(); arch = null; }
-      for (const k in seams) { scene.remove(seams[k].g); Object.values(seams[k].g.userData).forEach((m) => m.material && m.material.dispose()); } tiles = {}; slv = {}; seams = {}; seamPairs = [];
+      tiles = {}; slv = {};
     }
     const grainTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), im = x.createImageData(128, 128); let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 128 * 128; i++) { const v = 232 + (r() - 0.5) * 26 - (r() > 0.985 ? 38 : 0); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
@@ -86,18 +100,52 @@
     function buildTile(d, hue) {
       const t = { id: d.id, d, kind: d.kind, sl: d.slider, base: d.pos, off: [0, 0, 0], open: 0, openT: 0, press: 0, pressT: 0, sweep: 2, gone: 0, goneT: 0, g: new T.Group() };
       const glass = d.kind === 'gate';
-      t.mat = new T.MeshLambertMaterial({ color: glass ? GLASS : 0xffffff, vertexColors: true, emissive: new T.Color(hue).multiplyScalar(0.05), transparent: glass || d.kind === 'crumble' || d.kind === 'phase', opacity: glass ? 0.3 : 1, depthWrite: !glass });
+      t.mat = paper ? null : new T.MeshLambertMaterial({ color: glass ? GLASS : 0xffffff, vertexColors: true, emissive: new T.Color(hue).multiplyScalar(0.05), transparent: glass || d.kind === 'crumble' || d.kind === 'phase', opacity: glass ? 0.3 : 1, depthWrite: !glass });
       if (d.kind === 'phase') t.phc = new T.Color(d.ph ? '#EDE4CF' : '#8FD6B8');
       if (d.kind === 'crumble') { t.mat.color.lerp(new T.Color('#b4623c'), 0.5); t.mat.emissive.lerp(new T.Color('#5a210f'), 0.14); }
-      if (!glass) { t.mat.map = grainTex; const j = 0.9 + 0.1 * hash01(d.id, 1); t.mat.color.setRGB(j, j * (0.97 + 0.05 * hash01(d.id, 2)), j * (0.97 + 0.05 * hash01(d.id, 3))); }
-      t.body = new T.Mesh(bevelFor(pal), t.mat); t.g.add(t.body); if (!glass) { t.body.castShadow = true; t.body.receiveShadow = true; if (d.kind !== 'phase' && d.kind !== 'crumble') dress(t, d); }
+      if (!paper && !glass) { t.mat.map = grainTex; const j = 0.9 + 0.1 * hash01(d.id, 1); t.mat.color.setRGB(j, j * (0.97 + 0.05 * hash01(d.id, 2)), j * (0.97 + 0.05 * hash01(d.id, 3))); }
+      if (paper) {
+        t.paper=true;
+        t.mat = new T.MeshPhongMaterial({vertexColors:true, bumpMap:relief, bumpScale:.014,
+          specular:0x100e09, shininess:5});
+        t.mat.side=T.DoubleSide; t.mat.map=stock; t.mat.color.set(0xffffff);
+        t.mat.color.set(0xeee9e4); t.mat.emissive.set(0x0b0907);
+      }
+      const folio = !paper && !glass && !['phase','crumble'].includes(d.kind);
+      if (folio) {
+        t.paper = true;
+        t.mat.map = stock;
+        t.mat.side = T.DoubleSide;
+        t.mat.color.set(0xeee9e4).lerp(new T.Color(pal.t),level.ch===1?0:.32);
+      }
+      const geometry = paper ? W.folio(d,level,true) : folio ? W.folio(d,level) : bevelFor(pal);
+      t.body = new T.Mesh(geometry,t.mat); t.g.add(t.body);
+      if (folio && level.ch>1 && !d.slider) {
+        t.reliefs=[];
+        const open=W.openSides(d,level);
+        const parity=(d.pos[0]+d.pos[2]+d.pos[1])&1;
+        for(let side=parity;side<4;side+=2){
+          if(!open[side]) continue;
+          const g=W.ornament(level,d,side);
+          if(!g) continue;
+          t.reliefs.push(g);
+          const reliefMesh=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+          reliefMesh.receiveShadow=true;
+          t.g.add(reliefMesh);
+        }
+      }
+      if (!glass) {
+        t.body.castShadow = t.body.receiveShadow = true;
+        if (!t.paper && d.kind !== 'phase' && d.kind !== 'crumble') dress(t,d);
+      }
       const rimC = new T.Color(GOLD).lerp(new T.Color(hue), 0.35);
-      t.rim = new T.LineLoop(sh.rim, new T.LineBasicMaterial({ color: rimC, transparent: true, opacity: glass ? 0.55 : 0.34 })); t.rim.position.y = 0.502; t.g.add(t.rim);
+      t.rim = new T.LineLoop(sh.rim, new T.LineBasicMaterial({ color: rimC, transparent: true, opacity: glass ? 0.55 : 0.34 })); t.rim.position.y = 0.502; t.g.add(t.rim); t.rim.visible=!t.paper;
       const hc = new T.Color(hue).lerp(new T.Color(GOLD), 0.4);
       if (d.kind === 'goal') {
         t.ring = new T.Mesh(sh.torus, new T.MeshBasicMaterial({ color: GOLD })); t.ring.rotation.x = Math.PI / 2; t.ring.position.y = 0.53;
         t.disc = new T.Mesh(sh.disc, goldMat(0.15)); t.disc.rotation.x = -Math.PI / 2; t.disc.position.y = 0.515;
         t.halo = FX.glowSprite(BEAM, 1.3, 0.3); t.halo.position.y = 0.8; t.pil = pillar(BEAM); t.ring.material.color.set(0xE9DDBF); t.disc.material.color.set(BEAM); t.cs = new T.Mesh(FX.plane(), new T.MeshBasicMaterial({ map: FX.glowTex(), color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false })); t.cs.rotation.x = -Math.PI / 2; t.cs.position.y = 0.507; t.cs.scale.setScalar(0.95); t.g.add(t.cs, t.ring, t.disc, t.halo, t.pil);
+        if(t.paper){ t.pil.visible=false; t.halo.visible=false;  t.ring.material.color.set(0xc07518); t.cs.material.opacity=.36; t.cs.scale.setScalar(1.47); t.ring.position.y=.54; }
       } else if (d.kind === 'tgoal') {
         t.ring = new T.Mesh(sh.torus, new T.MeshBasicMaterial({ color: TWC })); t.ring.rotation.x = Math.PI / 2; t.ring.position.y = 0.53;
         t.disc = new T.Mesh(sh.disc, new T.MeshBasicMaterial({ color: TWC, transparent: true, opacity: 0.15, depthWrite: false, blending: T.AdditiveBlending })); t.disc.rotation.x = -Math.PI / 2; t.disc.position.y = 0.515;
@@ -134,24 +182,23 @@
       }
       world.add(t.g); return t;
     }
-    function buildSliderTrack(sd, defs) {
-      const P = sd.positions, first = defs.find((x) => x.slider === sd.id), g = new T.Group(); g.userData.lvl = 1;
-      const rimM = new T.LineBasicMaterial({ color: GOLD, transparent: true, opacity: 0.28 });
-      for (const d of defs.filter((x) => x.slider === sd.id)) for (const o of P) { const r = new T.LineLoop(sh.rim, rimM); r.position.set(d.pos[0] + o[0] + 0.5, d.pos[1] + o[1] + 1.003, d.pos[2] + o[2] + 0.5); g.add(r); }
-      const rm = new T.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.42 });
-      const pt = (o) => new T.Vector3(first.pos[0] + o[0] + 0.5, first.pos[1] + o[1] + 1.0, first.pos[2] + o[2] + 0.5);
-      for (let i = 0; i < P.length - 1; i++) {
-        const a = pt(P[i]), b = pt(P[i + 1]), m = new T.Mesh(sh.rail, rm); m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.y = a.distanceTo(b);
-        m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
-      }
-      world.add(g);
-    }
     s.setLevel = function (lv) {
       clearWorld(); s.reduced = root.__reduced != null ? !!root.__reduced : RMOT; level = lv; pal = PAL[lv.ch || 1] || PAL[1]; const hue = pal.glow;
-      const U = bg.material.uniforms; U.hue.value.set(pal.glow); U.top.value.set(pal.top); U.bot.value.set(pal.bot);
+      const U = bg.material.uniforms; U.hue.value.set(pal.glow); U.chapter.value = lv.ch || 1; U.top.value.set(pal.top); U.bot.value.set(pal.bot);
       hemi.color.set(pal.sky); hemi.groundColor.set(pal.gnd); sun.color.set(pal.sun); renderer.setClearColor(pal.top);
+      paper=lv.id==='W01';
+      document.documentElement.classList.add('paper');
+      bg.visible=lv.ch>1; motes.visible=false; flakes.group.visible=true;
+      if(lv.ch===1){
+        renderer.setClearColor(0x090807); hemi.color.set(0xfff9f0);
+        hemi.groundColor.set(0x665c55); sun.color.set(0xfff9ed);
+      }
+      fig.visible=false;
+
+      rim.color.set(paper?0xffead1:0x9ab8ff);
+      rim.intensity=paper?.24:.18;
       for (const d of lv.tiles) tiles[d.id] = buildTile(d, hue);
-      for (const sd of lv.sliders || []) { slv[sd.id] = { idx: sd.start || 0, cur: sd.positions[sd.start || 0].slice(), from: null, to: null, t0: 0 }; buildSliderTrack(sd, lv.tiles); }
+      for (const sd of lv.sliders || []) { slv[sd.id] = { idx: sd.start || 0, cur: sd.positions[sd.start || 0].slice(), from: null, to: null, t0: 0 }; }
       // bounding box over every tile at every slider position
       const pts = [];
       for (const d of lv.tiles) {
@@ -165,9 +212,16 @@
         ext[0] = Math.max(ext[0], Math.abs(q[0] * b.u[0] + q[1] * b.u[1] + q[2] * b.u[2])); ext[1] = Math.max(ext[1], Math.abs(q[0] * b.v[0] + q[1] * b.v[1] + q[2] * b.v[2]));
         rad = Math.max(rad, Math.hypot(q[0], q[2]));
       }
-      { const g = FX.archGeo(lv, { t: hex(pal.t), x: hex(pal.l), z: hex(pal.r) }, ctr, ext);   // vertical architecture: one merged mesh, purely visual
-        if (g) { const m = new T.MeshLambertMaterial({ color: 0xf0f0f0, vertexColors: true, map: grainTex, emissive: new T.Color(hue).multiplyScalar(0.05) }); arch = new T.Mesh(g, m); arch.castShadow = arch.receiveShadow = true; world.add(arch); } }
-      logical = lv.cam || 0; az = W.camAz(logical); camAnim = null; walkS = win = hint = hl = null; seamA = 0; figOnTop(false); shadow.visible = true; twTile = null; twAnim = null; fig2.visible = false; fig2Scale(1); onTop(fig2, false);
+      if (paper) {
+        const material = new T.MeshPhongMaterial({
+          map: stock, bumpMap: relief, bumpScale:.032, specular:0x100f0a,
+          vertexColors:true, side:T.DoubleSide, morphTargets:true, emissive:0x0b0908
+        });
+        arch=new T.Mesh(W.Paper.sculpture(),material);
+        arch.receiveShadow=true; arch.castShadow=true;
+        world.add(arch);
+      }
+      logical = lv.cam || 0; az = W.camAz(logical); camAnim = null; walkS = win = hint = hl = null; figOnTop(false); shadow.visible = true; twTile = null; twAnim = null; fig2.visible = false; fig2Scale(1); onTop(fig2, false);
       arrow.visible = hlRing.visible = false; sp.n = 0; sparks.arr.alpha.fill(0);
       { const e = rad + 4; const c = sun.shadow.camera; c.left = c.bottom = -e; c.right = c.top = e; c.updateProjectionMatrix(); }
       s.resize(); s.setState(W.initial(lv), false);
@@ -213,6 +267,7 @@
     // ---------- state ----------
     const topOf = (id, v) => { const t = tiles[id]; return (v || new T.Vector3()).set(t.base[0] + 0.5 + t.off[0], t.base[1] + 1 + t.off[1], t.base[2] + 0.5 + t.off[2]); };
     s.setState = function (state, animate) {
+      if (!win && wkT) { wkT = wk = 0; zb = 1; }
       st = state; const now = performance.now();
       for (const k in tiles) {
         const t = tiles[k];
@@ -275,13 +330,18 @@
 
     // ---------- camera ----------
     function placeCam() {
-      const a = (az + camOff) * D2R, R = 60; cam.position.set(ctr.x + Math.sin(a) * COSE * R, ctr.y + SINE * R, ctr.z + Math.cos(a) * COSE * R); cam.lookAt(ctr); cam.zoom = uiZoom * zb * (1 - 0.3 * wk); { const sh_ = hh * (FRAME_UP + 0.36 * wk); cam.top = hh - sh_; cam.bottom = -hh - sh_; } cam.updateMatrixWorld(); cam.updateProjectionMatrix(); sun.position.copy(sunOff).applyQuaternion(cam.quaternion).add(ctr); sun.target.position.copy(ctr);
+      const a = (az + camOff) * D2R, R = 60; cam.position.set(ctr.x + Math.sin(a) * COSE * R, ctr.y + SINE * R, ctr.z + Math.cos(a) * COSE * R); cam.lookAt(ctr); cam.zoom = uiZoom * zb * (1 - 0.3 * wk); { const sh_ = hh * ((paper && !lift[0] ? .17 : FRAME_UP) + 0.36 * wk); cam.top = hh - sh_; cam.bottom = -hh - sh_; } cam.updateMatrixWorld(); cam.updateProjectionMatrix(); sun.position.copy(sunOff).applyQuaternion(cam.quaternion).add(ctr); sun.target.position.copy(ctr);
     }
     s.setLift = (fy, fx, zoom = 1) => { lift = [fy || 0, fx || 0]; uiZoom = zoom; if (level) s.resize(); };
+    let quality = 2;
     s.resize = function () {
       const r = canvas.getBoundingClientRect(); W_ = Math.max(2, r.width || canvas.clientWidth || 300); H_ = Math.max(2, r.height || canvas.clientHeight || 300);
-      renderer.setSize(W_, H_, false); const asp = W_ / H_;
-      hh = Math.max(FX.FIT.min, ext[1] * FX.FIT.v[0] + FX.FIT.v[1], (ext[0] * FX.FIT.u[0] + FX.FIT.u[1]) / asp); const hw = hh * asp;
+      const ratio = renderRatio(W_, H_, root.devicePixelRatio || 1, quality);
+      renderer.setDrawingBufferSize(W_, H_, ratio);
+      s.pr = sparks.material.uniforms.pr.value = motes.material.uniforms.pr.value = ratio;
+      const asp = W_ / H_;
+      hh = Math.max(FX.FIT.min, ext[1] * FX.FIT.v[0] + FX.FIT.v[1], (ext[0] * FX.FIT.u[0] + FX.FIT.u[1]) / asp); if(paper) hh=Math.max(hh,Math.min(5.8,(asp > 1.35 && H_ >= 650 ? 3.84 : 4.12)*uiZoom));
+      const hw = hh * asp;
       cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; if (lift[0] || lift[1]) cam.setViewOffset(W_, H_, lift[1] * W_, lift[0] * H_, W_, H_); else cam.clearViewOffset(); bg.material.uniforms.asp.value = asp; placeCam();
     };
     s.setCam = function (c, animate) {
@@ -293,34 +353,9 @@
     s.setInputEnabled = (b) => { enabled = !!b; };
     s.setHooks = (h) => { hooks = h || {}; };
 
-    // ---------- seams / hints ----------
-    s.setSeams = (pairs) => {
-      const want = {}; for (const p of pairs || []) want[p[0] + '|' + p[1]] = p; seamPairs = [];
-      for (const k in want) { if (!seams[k]) { const g = FX.makeSeam(); g.visible = false; scene.add(g); seams[k] = { g, a: 0, p: want[k] }; } seams[k].want = true; seams[k].p = want[k]; }
-      for (const k in seams) if (!want[k]) seams[k].want = false;
-    };
     s.highlightTile = (id) => { hl = id && tiles[id] ? id : null; hlRing.visible = !!hl; };
     s.pulseHint = (kind) => { arrow.scale.set(rad * 2 + 2.4, rad * 2 + 2.4, 1); arrow.scale.x *= kind === 'rotate-left' ? -1 : 1; hint = { t0: performance.now(), dir: kind === 'rotate-left' ? 1 : -1 }; arrow.visible = true; };
     const vv = new T.Vector3(), vw = new T.Vector3();
-    function updateSeams(dt) {
-      const settled = !camAnim && !drag && !win; seamA = settled ? 1 : 0;
-      const inv = cam.matrixWorldInverse;
-      for (const k in seams) {
-        const m = seams[k]; m.a += clamp((m.want && settled ? 1 : 0) - m.a, -dt / 0.15, dt / 0.25);
-        if (!m.want && m.a <= 0) { scene.remove(m.g); Object.values(m.g.userData).forEach((q) => q.material && q.material.dispose()); delete seams[k]; continue; }
-        const A = tiles[m.p[0]], B = tiles[m.p[1]]; if (!A || !B) continue;
-        topOf(A.id, vv).applyMatrix4(inv); topOf(B.id, vw).applyMatrix4(inv);
-        const mx = (vv.x + vw.x) / 2, my = (vv.y + vw.y) / 2;
-        m.g.position.set(0, 0, 0).add(topOf(A.id, vv)).add(topOf(B.id, new T.Vector3())).multiplyScalar(0.5); m.g.quaternion.copy(cam.quaternion);
-        topOf(A.id, vv).applyMatrix4(inv); topOf(B.id, vw).applyMatrix4(inv);
-        if (m.fired === undefined) m.fired = !!entry;
-        if (m.want && settled && m.a > 0.55 && !m.fired) { m.fired = true; m.flash = 1; const pp = m.g.position; burst(pp.x, pp.y, pp.z, 26, 1.3, 0.5, 0.9, true); }
-        if (!m.want) m.fired = false;
-        m.flash = Math.max(0, (m.flash || 0) - dt * 2.0);
-        FX.seamUpdate(m.g, vv.x - mx, vv.y - my, vw.x - mx, vw.y - my, time, Math.min(1.6, m.a * (1 + 0.6 * (m.flash || 0))));
-      }
-    }
-
     // ---------- effects ----------
     function burst(x, y, z, n, spd, up, life, white) {
       const a = sparks.arr;
@@ -351,7 +386,7 @@
     // ---------- walking ----------
     // Frame pacing helpers: busy = something is moving (render at full rate); otherwise the game idles at ~30 fps. setScale lowers the render resolution on slow devices.
     s.busy = () => !!(entry || walkS || camAnim || win || drag || hint || twAnim || Object.values(slv).some((v) => v.to));
-    s.setScale = (v) => { renderer.setPixelRatio(Math.min(pr, v)); sun.castShadow = v >= 1; s.resize(); };
+    s.setScale = (v) => { quality = v; sun.castShadow = v > 1; s.resize(); };
     s.pr = pr; s._dbg = { sun, hemi, rim, renderer, get arch() { return arch; } };
     s.screenOf = (id) => { const t = tiles[id]; if (!t) return null; const v = topOf(id, new T.Vector3()).project(cam), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
     s.teleport = function (id) {   // the walker was carried to another tile: puff of light at both ends, no glide
@@ -385,6 +420,7 @@
       u.wk = (u.wk || 0) + ((walking ? 1 : 0) - (u.wk || 0)) * Math.min(1, dt * 9);
       const lean = u.wk * (0.16 + 0.1 * Math.sin(Math.PI * wt)); u.lean = (u.lean || 0) + (lean - (u.lean || 0)) * Math.min(1, dt * 14);
       u.body.rotation.x = u.lean; u.head.rotation.x = -u.lean * 0.9 + 0.05 * Math.sin(tm * 2.1 + phase); u.head.rotation.z = 0.04 * Math.sin(tm * 1.7 + phase);
+      if (u.wind) { u.wind(s.reduced?0:tm,(az+camOff)*D2R,yaw); return; }
       u.tail.rotation.x = 0.28 + u.wk * 0.55 + u.lean * 0.6 + land * 0.5;
       const amp = 0.14 + u.wk * 0.3 + land * 0.5;
       u.segs.forEach((sg, i) => { sg.rotation.x = amp * Math.sin(tm * (4.2 + u.wk * 3) - i * 0.95 + phase) + 0.1; sg.rotation.z = (0.1 + 0.18 * u.wk) * Math.sin(tm * 3.1 - i * 0.8 + phase + 1.3); });
@@ -408,7 +444,7 @@
       const w = win; w.t += dt; if (s._wfreeze != null) w.t = s._wfreeze; const RD = s.reduced, T_ = RD ? 1.1 : 3.1, k = clamp(w.t / T_, 0, 1); if (!RD) az = w.a0 + 90 * ease(k);
       if (!RD) zb = 1 - 0.17 * Math.sin(Math.PI * Math.min(1, k * 1.08));                                  // pull back and let the whole island breathe
       if (w.wave) { const front = clamp((w.t - 0.15) / 1.6, 0, 1.25), glowC = new T.Color(pal.glow);
-        for (const o of w.wave) { const wv = clamp(1 - Math.abs(front - o.d) / 0.28, 0, 1), fade = 1 - k * 0.6; o.t.mat.emissive.copy(o.e0).lerp(glowC, wv * 0.55 * fade); if (!RD) o.t.g.position.y += wv * 0.14; } }
+        for (const o of w.wave) { const wv = clamp(1 - Math.abs(front - o.d) / 0.28, 0, 1), fade = 1 - k * 0.6; o.t.mat.emissive.copy(o.e0).lerp(glowC, wv * 0.55 * fade); if (!RD && !paper) o.t.g.position.y += wv * 0.14; } }
       { const U = bg.material.uniforms, boost = 1 + 1.6 * Math.sin(Math.PI * Math.min(1, k * 1.15)); U.hue.value.set(pal.glow).multiplyScalar(boost); }
       const f = clamp((w.t - (RD ? 0.1 : 0.25)) / (RD ? 0.7 : 1.4), 0, 1), g = w.goal && topOf(w.goal.id);
       if (w.goal) { w.goal.ring.scale.setScalar(1 + 1.2 * Math.sin(Math.PI * Math.min(1, w.t / 0.9))); w.goal.disc.material.opacity = 0.9 * (1 - k); w.goal.halo.material.opacity = 0.7 * (1 - k); w.goal.halo.scale.setScalar(1.5 + 2.5 * Math.min(1, w.t / 0.5)); }
@@ -426,10 +462,14 @@
       else if (drag && drag.tgt != null) az += (drag.tgt - az) * Math.min(1, dt * 14);
       for (const id in slv) { const v = slv[id]; if (v.to && !(drag && drag.sl === id)) { const k = clamp((nowp - v.t0) / v.dur, 0, 1), e = ease(k); v.cur = v.from.map((x, i) => lerp(x, v.to[i], e)); if (k >= 1) { v.cur = v.to; v.to = null; } } }
       wk += (wkT - wk) * Math.min(1, dt * (s.reduced ? 12 : 2.6)); applyTiles(dt); if (win) updateWin(dt);
-      updateWalk(dt); updateFigure(dt); updateTwin(dt); if (entry) entryApply(nowp); placeCam(); updateSeams(dt); updateFx(dt);
+      updateWalk(dt); updateFigure(dt); updateTwin(dt); if (entry) entryApply(nowp); placeCam(); updateFx(dt);
       if (hl && tiles[hl]) { topOf(hl, hlRing.position); hlRing.position.y += 0.02; const p = Math.sin(time * 5); hlRing.scale.setScalar(1.3 + 0.14 * p); hlRing.material.opacity = 0.75 + 0.25 * p; }
       if (hint) {
         const k = (nowp - hint.t0) / 1500; if (k >= 1) { hint = null; arrow.visible = false; } else { arrow.position.set(ctr.x, ctr.y - 0.2, ctr.z); arrow.rotation.z = hint.dir * (k - 0.5) * 0.9 + az * D2R * 0; arrow.material.opacity = Math.sin(Math.PI * k) * 0.55; }
+      }
+      flakes.tick(s.reduced ? 0 : time);
+      if (paper) {
+        arch.morphTargetInfluences[0] = s.reduced ? 0 : .46 + .34*Math.sin(time*1.12) + .16*Math.cos(time*1.91);
       }
       renderer.render(scene, cam);
     };
@@ -498,9 +538,9 @@
 
     s.dispose = function () {
       disposed = true; canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancelPointer); canvas.removeEventListener('lostpointercapture', losePointer); canvas.removeEventListener('contextmenu', blockContextMenu); root.removeEventListener('blur', abortPtr); root.removeEventListener('keydown', key);
-      clearWorld(); for (const k in sh) sh[k].dispose && sh[k].dispose(); renderer.dispose();
+      clearWorld(); stock.dispose(); relief.dispose(); flakes.dispose(); for (const k in sh) sh[k].dispose && sh[k].dispose(); renderer.dispose();
     };
     return s;
   }
-  W.Scene = { create };
+  W.Scene = { create, renderRatio };
 })(typeof window !== 'undefined' ? window : globalThis);
