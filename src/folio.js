@@ -77,9 +77,12 @@
         const corner=i===0||i===n;
         const cut=corner?0:tear*(rand()-.5)*2;
         const row=rings.map(([t,r,c],j)=>{
-          const fall=t*(height+cut*t), offset=drift*fall*fall;
+          // Adjacent exposed walls must meet along the same vertical section,
+          // even when one tile has a longer free-hanging silhouette.
+          const joined=corner && !open[(s+(i?1:3))%4];
+          const fall=t*(joined?.79:height+cut*t), offset=joined?0:drift*fall*fall;
           const b=j===0?lip:r*(d.slider?1:1-.63*Math.min(1,t*3))-(corner?0:rand()*.028*t);
-          const tangent=corner&&!open[(s+(i?1:3))%4]?.5:b;
+          const tangent=joined || j===0 ? .5 : b;
           return vertex(x*b-z*a*2*tangent+offset,.5-fall,z*b+x*a*2*tangent-offset*.4,
             a+.5,fall,c*(.85+.22*rand()));
         });

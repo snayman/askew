@@ -1,4 +1,4 @@
-// Askew UI helpers (no game rules): screens, toast, coach card, level cards with mini iso diagrams, how-to art, win stars.
+// Askew UI helpers (no game rules): screens, toast, coach card, level cards with mini iso diagrams, how-to art.
 // window.V.UI. Used by game.js.
 (function (root) {
   const V = (root.V = root.V || {}), W = root.W, doc = document;
@@ -37,11 +37,6 @@
     },
     hide() { clearTimeout(this.timer); this.on = false; $('coach').hidden = true; },
   };
-
-  function stars(n, el, big) {
-    let h = ''; for (let i = 0; i < 3; i++) h += '<svg class="ic' + (i < n ? ' on' : '') + '" style="--d:' + (0.35 + i * 0.22) + 's" aria-hidden="true"><use href="#i-star"/></svg>';
-    el.innerHTML = h;
-  }
 
   // ---- mini iso diagram of a level at its start camera (same projection as the world rules) ----
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -124,14 +119,14 @@
     chs.forEach((cn) => {
       const c = (W.CHAPTERS || []).find((x) => x.n === cn), inCh = W.LEVELS.map((lv, i) => ({ lv, i })).filter((o) => (o.lv.ch || 1) === cn);
       if (!inCh.length) return;
-      const done = inCh.filter((o) => prog.solved[o.lv.id]).length, stars = inCh.reduce((s, o) => s + (prog.solved[o.lv.id] ? prog.solved[o.lv.id].stars : 0), 0), pwCh = inCh.every((o) => isPw(o.lv));
+      const done = inCh.filter((o) => prog.solved[o.lv.id]).length, pwCh = inCh.every((o) => isPw(o.lv));
       const rows = Math.ceil(inCh.length / 3), H = CM_TOP + (rows - 1) * CM_PITCH + 78;
       const pts = inCh.map((o, k) => { const r = Math.floor(k / 3), col = r % 2 ? 2 - (k % 3) : k % 3; return [CM_COLS[col], CM_TOP + r * CM_PITCH + ((k * 7 + cn * 3) % 5 - 2) * 1.5]; });
       const sec = doc.createElement('section'); sec.className = 'cm c' + ((cn - 1) % 7 + 1) + (pwCh ? ' pro' : '') + (done === inCh.length ? ' full' : '');
       sec.setAttribute('aria-label', t('ch.n', { n: cn }) + (c ? '. ' + V.i18n.pick(c.name) : ''));
       const line = t('chl.' + cn);
       sec.innerHTML = '<header class="cm-head"><div class="cm-txt"><span class="cm-n">' + t('ch.n', { n: cn }) + (pwCh ? '<i class="cm-lock">' + SVG('i-lock') + '</i>' : '') + '</span><h3>' + (c ? V.i18n.pick(c.name) : '') + '</h3>' +
-        (line && line !== 'chl.' + cn ? '<p>' + line + '</p>' : '') + '</div><div class="cm-side">' + emblem(cn) + '<small>' + done + '/' + inCh.length + (stars ? ' · ' + stars + ' ★' : '') + '</small></div></header>';
+        (line && line !== 'chl.' + cn ? '<p>' + line + '</p>' : '') + '</div><div class="cm-side">' + emblem(cn) + '<small>' + done + '/' + inCh.length + '</small></div></header>';
       const map = doc.createElement('div'); map.className = 'cm-map'; map.style.aspectRatio = CM_W + ' / ' + H;
       map.innerHTML = mapSvg(pts, cn, H, inCh.map((o) => !!prog.solved[o.lv.id]));
       inCh.forEach((o, k) => {
@@ -141,8 +136,8 @@
         b.style.left = (pts[k][0] / CM_W * 100).toFixed(2) + '%'; b.style.top = (pts[k][1] / H * 100).toFixed(2) + '%';
         b.disabled = !open && !pw;
         if (i === curIdx) b.setAttribute('aria-current', 'step');
-        b.setAttribute('aria-label', (i + 1) + '. ' + V.i18n.pick(lv.name) + ', ' + (pw ? t('levels.pro') : open ? (rec ? t('levels.best', { n: rec.best }) + ', ' + rec.stars + '/3 ★' : t('levels.new')) : t('levels.locked')));
-        b.innerHTML = '<span class="cm-dot">' + (i + 1) + '</span>' + (!open || pw ? '<span class="cm-lk" aria-hidden="true">' + SVG('i-lock') + '</span>' : '') + (rec ? '<span class="cm-st" aria-hidden="true">' + [0, 1, 2].map((s) => SVG('i-star', s < rec.stars ? 'on' : '')).join('') + '</span>' : '');
+        b.setAttribute('aria-label', (i + 1) + '. ' + V.i18n.pick(lv.name) + ', ' + (pw ? t('levels.pro') : open ? (rec ? t('levels.done') : t('levels.new')) : t('levels.locked')));
+        b.innerHTML = '<span class="cm-dot">' + (i + 1) + '</span>' + (!open || pw ? '<span class="cm-lk" aria-hidden="true">' + SVG('i-lock') + '</span>' : '');
         b.addEventListener('click', () => { if (pw) V.paywall.offer(); else if (open) onPick(i); }); map.appendChild(b);
       });
       sec.appendChild(map); frag.appendChild(sec);
@@ -174,9 +169,8 @@
   ];
   const legend = () => '<h3 class="legend-h">' + t('how.legend') + '</h3><div class="legend">' + LEG.map(([k, c, body]) => '<div class="legend-i">' + G_(c, body) + '<div><b>' + t('how.l.' + k) + '</b><span>' + t('how.l.' + k + '.p') + '</span></div></div>').join('') + '</div><p class="how-note">' + t('how.hint') + '</p>';
   function buildHow() {
-    $('how-list').innerHTML = [1, 2, 3].map((n) => '<div class="step"><svg class="step-art" viewBox="0 0 112 96" aria-hidden="true">' + ART[n - 1] + '</svg><div class="step-text"><span class="step-n">0' + n + '</span><h3>' + t('how.' + n + '.h') + '</h3><p>' + t('how.' + n + '.p') + '</p></div></div>').join('') +
-      '<p class="how-note">' + t('how.stars') + '</p>' + legend();
+    $('how-list').innerHTML = [1, 2, 3].map((n) => '<div class="step"><svg class="step-art" viewBox="0 0 112 96" aria-hidden="true">' + ART[n - 1] + '</svg><div class="step-text"><span class="step-n">0' + n + '</span><h3>' + t('how.' + n + '.h') + '</h3><p>' + t('how.' + n + '.p') + '</p></div></div>').join('') + legend();
   }
 
-  V.UI = { $, t, SVG, go, toast, Coach, stars, drawMini, buildLevels, buildHow, cur: () => cur, on: (n, f) => { hooks[n] = f; } };
+  V.UI = { $, t, SVG, go, toast, Coach, drawMini, buildLevels, buildHow, cur: () => cur, on: (n, f) => { hooks[n] = f; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -23,6 +23,19 @@
       }, 0);
     }
   }
+  // Normalize rated saves before the menu or daily puzzle reads progress.
+  let migrated = false;
+  for (const [id, record] of Object.entries(save.solved)) {
+    if (record === true) continue;
+    if (record) save.solved[id] = true;
+    else delete save.solved[id];
+    migrated = true;
+  }
+  if (save.daily && Object.keys(save.daily).some(key => key !== 'day')) {
+    save.daily = { day: save.daily.day };
+    migrated = true;
+  }
+  if (migrated) persist();
   let idleAt = Date.now(); const bumpIdle = () => { idleAt = Date.now(); };
   const RM = !!(root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const SID = Math.random().toString(36).slice(2, 10);
@@ -33,26 +46,6 @@
     try { V.analytics && V.analytics.sink && V.analytics.sink(name, ev); } catch (e) { /* ignore */ }
   };
   V.analytics = V.analytics || { sink: null, track };
-  // Par = the fewest "moves" a perfect player needs: one tap per walk (any run of steps without a turn) plus one per block slide. Turning the world is free.
-  const parCache = {};
-  function parOf(lv) {
-    const ck = lv.id + ':' + (lv.cam || 0); if (parCache[ck] != null) return parCache[ck];
-    // Fewest moves a perfect player needs: 0-1 BFS where turning the world is free and a tap (planFrom) or a block slide costs 1.
-    const K = W.key, s0 = W.initial(lv), dist = new Map([[K(s0), 0]]); let layer = [s0], d = 0;
-    while (layer.length && d < 40) {
-      for (let q = 0; q < layer.length; q++) for (const dir of [1, -1]) { const r = W.rotate(layer[q], dir), k = K(r); if (!dist.has(k)) { dist.set(k, d); layer.push(r); } }
-      const next = [];
-      for (const s of layer) {
-        if (W.solved(lv, s)) return (parCache[ck] = Math.max(1, d));
-        const moves = [];
-        for (const tl of lv.tiles) if (tl.id !== s.tile) { const path = planFrom(lv, s, tl.id); if (path) { let n = s; for (const id of path) n = W.step(lv, n, id); moves.push(n); } }
-        for (const sl of lv.sliders || []) if (W.canSlide(lv, s, sl.id)) sl.positions.forEach((_, i) => { if (i !== s.sl[sl.id]) moves.push(W.slide(lv, s, sl.id, i)); });
-        for (const n of moves) { const k = K(n); if (!dist.has(k)) { dist.set(k, d + 1); next.push(n); } }
-      }
-      layer = next; d++;
-    }
-    return (parCache[ck] = 1);
-  }
   const isOpen = (i) => i === 0 || !!save.solved[LV[i - 1].id] || LV.slice(i).some((l) => save.solved[l.id]); // also open when a later level is solved (old saves)
 
   // ---------- full version: one purchase in the store (App Store / Google Play). The native wrapper provides V.store;
@@ -90,8 +83,8 @@
   try { scene = root.W.Scene.create($('game')); } catch (e) { console.error('Scene unavailable', e); scene = Null; noGL = true; }
 
   // ---------- game state ----------
-  let li = 0, level = LV[0], st = W.initial(level), undo = [], moves = 0, turns = 0, hints = 0, walking = false, won = false, hlTimer = 0, lastStars = 3, barTimer = 0, t0 = 0, daily = false, dailyDay = 0, trail = '';
-  let lastHint = '', coachStep = null, hintArm = 0, walkPre = null, walkId = 0;
+  let li = 0, level = LV[0], st = W.initial(level), undo = [], moves = 0, turns = 0, hints = 0, walking = false, won = false, hlTimer = 0, barTimer = 0, t0 = 0, daily = false, dailyDay = 0, trail = '';
+  let lastHint = '', coachStep = null, walkPre = null, walkId = 0;
   const playing = () => UI.cur() === 'play';
   const clearHl = () => { clearTimeout(hlTimer); scene.highlightTile(null); };
   const hl = (id, ms) => { scene.highlightTile(id); clearTimeout(hlTimer); hlTimer = setTimeout(() => scene.highlightTile(null), ms || 3500); };
@@ -257,7 +250,6 @@
       if (sdir) msg = 'hint.slide.d';
     }
     else { say('toast.nohint'); A.play('coach'); return; }
-    if (!hints && Date.now() > hintArm) { hintArm = Date.now() + 5000; say('hint.cost', null, 4800); A.play('coach'); return; }   // first request on this level: say it costs the 2nd star, tap again to use it (no dialog)
     save.hu[level.id] = 1; hints++; lastHint = W.key(st) + '|' + moves;
     if (daily) { save.dailyHintDay = dailyDay; persist(); }
     else saveCur();
@@ -296,11 +288,10 @@
     notice.textContent = notice.hidden ? '' : t('daily.shared.lock', { n: DAILY_AT });
   }
   function shareText() {
-    const sq = { T: '🟦', W: '🟨', S: '🟩' }; let tr = trail.split('').map((c) => sq[c] || '').join(''); if (tr.length > 20) tr = tr.slice(0, 20) + '…';
-    const par = parOf(level), head = daily ? t('share.daily', { n: dailyDay }) : t('share.level', { n: li + 1 });
-    return head + '\n' + '⭐'.repeat(lastStars) + '☆'.repeat(3 - lastStars) + ' · ' + moves + ' / ' + par + '\n' + tr + '\n' + location.href.split('#')[0].split('?')[0] + (daily ? '?d=' + dailyDay : '');
+    const head = daily ? t('share.daily', { n: dailyDay }) : t('share.level', { n: li + 1 });
+    return head + ' · ' + t('levels.done') + '\n' + location.href.split('#')[0].split('?')[0] + (daily ? '?d=' + dailyDay : '');
   }
-  // A 1080x1350 picture of the result (level diagram, stars, moves, trail) for Stories and chats.
+  // A 1080x1350 picture of the result (level diagram and completion) for Stories and chats.
   function cardFile() {
     return new Promise((resolve) => {
       const W_ = 1080, H_ = 1350, cv = document.createElement('canvas'); cv.width = W_; cv.height = H_; const g = cv.getContext('2d'), F = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
@@ -308,9 +299,7 @@
       const mini = document.createElement('canvas'); UI.drawMini(mini, level, W.initial(level), [W_, 760]); g.drawImage(mini, 0, 150);
       g.fillStyle = '#EDE4CF'; g.font = '500 72px ' + F; g.fillText('Askew', 72, 118);
       g.fillStyle = 'rgba(245,245,247,.62)'; g.font = '500 34px ' + F; g.textAlign = 'right'; g.fillText(daily ? t('share.daily', { n: dailyDay }).replace('Askew · ', '') : t('hud.level', { n: li + 1 }) + ' · ' + pick(level.name), W_ - 72, 114); g.textAlign = 'left';
-      g.font = '700 120px ' + F; g.fillStyle = '#E0343A'; g.fillText('★'.repeat(lastStars), 72, 1090); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillText('★'.repeat(3 - lastStars), 72 + 120 * 0.97 * lastStars, 1090);
-      g.fillStyle = '#EDE4CF'; g.font = '500 48px ' + F; g.fillText(moves + ' / ' + parOf(level) + (V.i18n.lang() === 'ru' ? '  ходов' : '  moves'), 72, 1170);
-      const col = { T: '#8FD6B8', W: '#EDE4CF', S: '#E0343A' }; const tr = trail.slice(0, 24).split(''); tr.forEach((c, i) => { g.fillStyle = col[c] || '#fff'; g.beginPath(); g.roundRect ? g.roundRect(72 + i * 40, 1214, 32, 32, 8) : g.rect(72 + i * 40, 1214, 32, 32); g.fill(); });
+      g.fillStyle = '#EDE4CF'; g.font = '500 72px ' + F; g.fillText(t('win.title'), 72, 1100);
       g.fillStyle = 'rgba(245,245,247,.45)'; g.font = '500 30px ' + F; g.fillText(location.host || 'askew', 72, 1296);
       cv.toBlob((b) => resolve(b ? new File([b], 'askew.png', { type: 'image/png' }) : null), 'image/png');
     });
@@ -327,19 +316,19 @@
   function win() {
     won = true; walking = false; scene.setInputEnabled(false); coachDone(); hud();
     A.play('solve'); A.haptic('solve');
-    const par = parOf(level), stars = 1 + (hints === 0 ? 1 : 0) + (moves <= par ? 1 : 0), old = save.solved[level.id];
-    lastStars = stars;
-    if (daily) { const d = dailyDay; if (d === dayNo()) { const pv = save.daily && save.daily.day === d ? save.daily : null; save.daily = { day: d, stars: Math.max(stars, pv ? pv.stars : 0), moves: pv ? Math.min(moves, pv.moves) : moves }; } }
-    else { save.solved[level.id] = { stars: Math.max(stars, old ? old.stars : 0), best: Math.min(moves, old ? old.best : 1e9) }; delete save.curs[level.id]; }
+    if (daily) {
+      if (dailyDay === dayNo()) save.daily = { day: dailyDay };
+    } else {
+      save.solved[level.id] = true;
+      delete save.curs[level.id];
+    }
     persist();
-    track('level_complete', { level: level.id, daily, moves, turns, hints, par, stars, sec: Math.round((Date.now() - t0) / 1000) });
-    scene.playWin(() => { if (!won) return; showWin(stars); });
+    track('level_complete', { level: level.id, daily, moves, turns, hints, sec: Math.round((Date.now() - t0) / 1000) });
+    scene.playWin(() => { if (!won) return; showWin(); });
   }
-  function showWin(stars) {
-    const last = !daily && li === LV.length - 1, par = parOf(level);
+  function showWin() {
+    const last = !daily && li === LV.length - 1;
     $('win-lv').textContent = (daily ? t('daily.t') : t('hud.level', { n: li + 1 })) + ' · ' + pick(level.name);
-    UI.stars(stars, $('win-stars')); $('win-moves').textContent = moves; $('win-best').textContent = par; $('win-hints').textContent = hints;
-    $('win-tip').textContent = hints > 0 ? t('win.tip.hint') : moves > par ? t('win.tip.par', { n: par + ' ' + (V.i18n.lang() === 'ru' ? (par % 10 === 1 && par % 100 !== 11 ? 'ход' : par % 10 >= 2 && par % 10 <= 4 && (par % 100 < 10 || par % 100 >= 20) ? 'хода' : 'ходов') : par === 1 ? 'move' : 'moves') }) : t('win.tip.full');
     $('win-next').hidden = last || daily; $('win-note').hidden = !(last || daily); $('win-note').textContent = daily ? t('daily.note') : t('win.last'); $('win').hidden = false;
     const c = document.querySelector('.win-card'); c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
     try { (last || daily ? $('win-share') : $('win-next')).focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -348,7 +337,7 @@
   // ---------- level start ----------
   function startLevel(i, opts) {
     if (lockedLv(LV[i])) { showOffer(); return; }
-    ghostStop(); photo(false); daily = !!(opts && opts.daily); dailyDay = daily ? opts.day || dayNo() : 0; li = i; level = daily ? Object.assign({}, LV[i], { cam: opts.cam || 0 }) : LV[i]; st = W.initial(level); trail = ''; undo = []; moves = 0; turns = 0; hints = 0; walkId++; walking = false; walkPre = null; hintArm = 0; won = false; bgOn = false; clearHl(); hideBar(); t0 = Date.now();
+    ghostStop(); photo(false); daily = !!(opts && opts.daily); dailyDay = daily ? opts.day || dayNo() : 0; li = i; level = daily ? Object.assign({}, LV[i], { cam: opts.cam || 0 }) : LV[i]; st = W.initial(level); trail = ''; undo = []; moves = 0; turns = 0; hints = 0; walkId++; walking = false; walkPre = null; won = false; bgOn = false; clearHl(); hideBar(); t0 = Date.now();
     if (daily && save.dailyHintDay === dailyDay) hints = 1;
     const c = daily ? null : save.curs[level.id]; if (c && c.id === level.id && c.st && LV[i].tiles.some((x) => x.id === c.st.tile)) { st = c.st; undo = c.undo || []; moves = c.moves || 0; turns = c.turns || 0; hints = c.hints || 0; trail = c.trail || ''; }
     $('win').hidden = true; $('toast').classList.remove('is-on');
@@ -398,7 +387,7 @@
     $('t-play').textContent = t(Object.keys(save.solved).length || Object.keys(save.curs).length ? 'menu.continue' : 'menu.play'); dailyLabel();
     UI.buildHow(); $('set-foot').textContent = t('set.foot', { n: LV.length }); hud(); if (UI.Coach.on) coachShow(); proRows();
     if (UI.cur() === 'levels') UI.buildLevels(save, startLevel);
-    if (!$('win').hidden) showWin(lastStars);
+    if (!$('win').hidden) showWin();
   }
   document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.set; save.set[k] = !save.set[k]; persist(); applySettings();
@@ -520,7 +509,7 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (f, max) => { for (let i = 0; i < (max || 400) && !f(); i++) await wait(50); };
     root.G = {
-      card: () => cardFile(), parOf: (i) => parOf(LV[i]), dailyPick, start: (i) => startLevel(i || 0), state: () => ({ li, st, moves, hints, walking, won, undo: undo.length, coach: coachStep, save }),
+      card: () => cardFile(), dailyPick, start: (i) => startLevel(i || 0), state: () => ({ li, st, moves, hints, walking, won, undo: undo.length, coach: coachStep, save }),
       solveNow: async () => {
         for (let n = 0; n < 60 && !won; n++) {
           const sol = W.solve(level, 60, st), a = sol && sol.actions[0]; if (!a) break;

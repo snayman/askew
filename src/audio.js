@@ -11,9 +11,9 @@
 
   let ctx = null, master, comp, sfxBus, revIn, revOut, noiseBuf, musicRevIn;
   let soundOn = true, musicOn = true, hapticsOn = true, volume = 0.8;
-  let voices = 0, lastStep = 0, lastStepIdx = -1;
+  let voices = 0, lastStep = -Infinity, lastStepIdx = -1;
   // music
-  let musicGain = null, musicActive = false, stopTimer = 0, chordIdx = 0;
+  let musicGain = null, musicActive = false, chordIdx = 0;
   const pads = new Set(); // every long-lived music node group (pads, drone, notes): {stop()}
   // proximity
   let prox = null, proxP = 0;
@@ -47,20 +47,29 @@
   }
 
   function build() {
-    ctx = new AC();
+    ctx = new AC({ latencyHint: 'interactive' });
     comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 6;
     comp.attack.value = 0.005; comp.release.value = 0.25;
     master = ctx.createGain(); master.gain.value = volume;
     master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.gain.value = soundOn ? 1 : 0; sfxBus.connect(master);
-    const conv = ctx.createConvolver(); conv.buffer = makeImpulse(3);
+
     revIn = ctx.createGain(); revOut = ctx.createGain(); revOut.gain.value = 0.7;
-    revIn.connect(conv); conv.connect(revOut); revOut.connect(master);
+    revOut.connect(master);
     // music has its own gain bus AND its own reverb so that muting it cuts the tail instantly
     musicGain = ctx.createGain(); musicGain.gain.value = 0; musicGain.connect(master);
-    const mconv = ctx.createConvolver(); mconv.buffer = makeImpulse(2.4);
-    musicRevIn = ctx.createGain(); musicRevIn.connect(mconv); mconv.connect(musicGain);
+    musicRevIn = ctx.createGain();
+    // Dry attacks are ready during the gesture. Build the room after unlock.
+    setTimeout(safe(() => {
+      const room = makeImpulse(1.65);
+      for (const [input, output] of [[revIn, revOut], [musicRevIn, musicGain]]) {
+        const convolver = ctx.createConvolver();
+        convolver.buffer = room;
+        input.connect(convolver);
+        convolver.connect(output);
+      }
+    }), 0);
     cut(sfxBus, soundOn ? 1 : 0, 0.001); cut(revOut, soundOn ? 0.7 : 0, 0.001);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const nd = noiseBuf.getChannelData(0);
@@ -79,13 +88,13 @@
     const a = ctx.createOscillator(); a.type = o.type || 'sine'; a.frequency.value = f;
     const b = ctx.createOscillator(); b.type = 'sine'; b.frequency.value = f * (o.ratio || 4);
     const bg = ctx.createGain();
-    bg.gain.setValueAtTime(vol * (o.pv === undefined ? 0.35 : o.pv), t);
+    bg.gain.setValueAtTime(o.pv === undefined ? 0.35 : o.pv, t);
     bg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.35);
     a.connect(g); b.connect(bg); bg.connect(g);
     const nodes = [a, b, g, bg];
     g.connect(o.dest || sfxBus);
     if (o.send) { const s = ctx.createGain(); s.gain.value = o.send; g.connect(s); s.connect(o.music ? musicRevIn : revIn); nodes.push(s); }
-    const rec = { stop() { try { a.stop(); b.stop(); } catch (e) {} } };
+    const rec = { bus: o.music ? bus : null, stop() { try { a.stop(); b.stop(); } catch (e) {} } };
     if (o.music) pads.add(rec); else voices++;
     a.onended = () => { nodes.forEach((n) => { try { n.disconnect(); } catch (e) {} }); if (o.music) pads.delete(rec); else voices--; };
     a.start(t); b.start(t); a.stop(t + dur + 0.05); b.stop(t + dur + 0.05);
@@ -125,9 +134,10 @@
     step(t) {
       if (t - lastStep < 0.045) return;
       lastStep = t;
-      let i; do { i = Math.floor(Math.random() * PENTA.length); } while (i === lastStepIdx);
-      lastStepIdx = i;
-      voice(PENTA[i], t, { dur: 0.55, vol: 0.11, ratio: 4.02, pv: 0.3, send: 0.35 });
+      lastStepIdx = 1 - (lastStepIdx > 0 ? 1 : 0);
+      const pressure = lastStepIdx ? .85 : 1;
+      noiseBurst(t, rnd(.055, .085), rnd(1100, 1650), .072 * pressure, 'bandpass', null, 520);
+      voice(rnd(123, 151), t, {dur: .075, vol: .052 * pressure, ratio: 1.53, pv: .1, send: .05});
     },
     near(t) {
       voice(880, t, { dur: 1.1, vol: 0.12, ratio: 2.76, pv: 0.4, send: 0.6, attack: 0.008 });
@@ -135,7 +145,7 @@
     },
     solve(t) {
       [293.66, 369.99, 440, 493.88, 587.33, 739.99].forEach((f, i) =>
-        voice(f, t + i * 0.2, { dur: 1.6, vol: 0.16, ratio: 3, pv: 0.3, send: 0.9, attack: 0.006 }));
+        voice(f, t + i * 0.2, { dur: 1.6, vol: 0.115 + 0.009 * i, ratio: 3, pv: 0.3, send: 0.9, attack: 0.006 }));
       voice(146.83, t, { dur: 2.6, vol: 0.12, type: 'triangle', ratio: 2, pv: 0.2, send: 0.8, attack: 0.04 });
       voice(1174.66, t + 1.2, { dur: 1.3, vol: 0.07, ratio: 2.76, pv: 0.4, send: 1.1, attack: 0.01 });
     },
@@ -210,7 +220,7 @@
     g.gain.linearRampToValueAtTime(vol, t + dur * attackFrac);
     g.gain.linearRampToValueAtTime(0.0001, t + dur);
     const oscs = [0, 6].map((cents) => {
-      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.detune.value = cents;
+      const o = ctx.createOscillator(); o.type = cents ? 'triangle' : 'sine'; o.frequency.value = f; o.detune.value = cents;
       o.connect(lp); o.start(t); o.stop(t + dur + 0.1); return o;
     });
     lp.connect(g); g.connect(b.g);
@@ -226,12 +236,12 @@
     while (nextPad < horizon) {
       const t = Math.max(nextPad, now() + 0.02);
       m.chords[chordIdx++ % m.chords.length].forEach((s) => padVoice(hz(m.root, s), 24, 0.032, m.cut, 0.35, t));
-      nextPad += 13;
+      nextPad = t + 13;
     }
     while (nextDrone < horizon) {
       const t = Math.max(nextDrone, now() + 0.02);
       padVoice(m.root / 2, 36, 0.05, 260, 0.4, t); padVoice(m.root * 0.75, 36, 0.03, 260, 0.4, t); // root and fifth above it
-      nextDrone += 26;
+      nextDrone = t + 26;
     }
     while (nextNote < horizon) {
       // small random walk over the scale, so notes read as a phrase rather than noise
@@ -239,14 +249,14 @@
       const oct = Math.floor(walkIdx / m.scale.length), semi = m.scale[walkIdx % m.scale.length] + 12 * (oct + 2);
       const t = Math.max(nextNote, now() + 0.02);
       voice(hz(m.root, semi), t, { dur: 3.2, vol: 0.05, ratio: 3, pv: 0.25, send: 1.2, attack: 0.01, dest: bus.g, music: true });
-      nextNote += rnd(m.gap[0], m.gap[1]) / 1000;
+      nextNote = t + rnd(m.gap[0], m.gap[1]) / 1000;
     }
   }
 
   function musicStart() {
     if (musicActive || !running() || !musicOn || hidden) return;
     musicActive = true;
-    clearTimeout(stopTimer); clearTimeout(duckT);
+    clearTimeout(duckT);
     cut(musicGain, MUSIC_LEVEL, 0.6);
     bus = newBus(mood.lvl);
     const t = now();
@@ -255,9 +265,9 @@
   }
   // near-instant: 60ms ramp to silence (bus includes the music reverb tail), then kill every music node
   function musicStop() {
-    if (!ctx) return;
+    if (!musicActive) return;
     musicActive = false;
-    clearInterval(sched); clearTimeout(stopTimer); clearTimeout(duckT);
+    clearInterval(sched); clearTimeout(duckT);
     cut(musicGain, 0, 0.06);
     const old = bus, oldPads = Array.from(pads); bus = null;   // own timer per stop (a quick restart must not cancel it), and only the pads that existed now
     setTimeout(() => { oldPads.forEach((p) => p.stop()); if (old) { try { old.g.disconnect(); } catch (e) {} } }, 90);
@@ -292,10 +302,21 @@
     o1.frequency.value = 147; o2.frequency.value = 220; o3.frequency.value = 294.5;
     o1.start(); o2.start(); o3.start();
     prox = { o1, o2, o3, lp, out };
+    o1.onended = () => {
+      for (const node of [o1, o2, o3, g2, g3, lp, out, s]) node.disconnect();
+    };
   }
   function proxApply() {
-    if (!prox) return;
     const p = soundOn && running() && !hidden ? proxP : 0, t = now();
+    if (p < 0.03) {
+      if (prox) {
+        cut(prox.out, 0, 0.04);
+        for (const oscillator of [prox.o1, prox.o2, prox.o3]) oscillator.stop(t + 0.05);
+        prox = null;
+      }
+      return;
+    }
+    if (!prox) proxInit();
     const f = 146.83 * Math.pow(2, p * 1.6); // D3 up to ~D4.5
     prox.o1.frequency.setTargetAtTime(f, t, 0.12);
     prox.o2.frequency.setTargetAtTime(f * 1.5, t, 0.12);
@@ -305,15 +326,26 @@
   }
 
   // ---------- visibility ----------
+  let pendingCue = null;
+  let resuming = null;
+  function resumeAudio() {
+    if (hidden || resuming) return;
+    if (running()) { musicStart(); proxApply(); return; }
+    resuming = ctx.resume().then(() => {
+      if (hidden || !running()) return;
+      musicStart(); proxApply();
+      if (pendingCue && soundOn && Date.now() - pendingCue.time < 250) Audio.play(pendingCue.name);
+    }).catch(() => {}).finally(() => { pendingCue = null; resuming = null; });
+  }
   function onVisibility() {
     if (!ctx) return;
     if (document.hidden) {
-      hidden = true;
+      hidden = true; pendingCue = null;
       musicStop(); proxApply();
       setTimeout(() => { if (hidden && ctx.state === 'running') ctx.suspend().catch(() => {}); }, 400);
     } else {
       hidden = false;
-      ctx.resume().then(() => { musicStart(); proxApply(); }).catch(() => {});
+      resumeAudio();
     }
   }
 
@@ -326,26 +358,26 @@
           hidden = !!document.hidden;
           document.addEventListener('visibilitychange', safe(onVisibility));
           // iOS can leave the context 'interrupted' (call, Siri, lock): bring it back on the next gesture
-          const recover = safe(function () { if (ctx && ctx.state !== 'running' && !hidden) ctx.resume().then(() => { if (!prox) proxInit(); musicStart(); proxApply(); }).catch(() => {}); });
+          const recover = safe(function () { if (!running()) resumeAudio(); });
           ['pointerdown', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, recover, true));
         }
         // iOS: a started silent buffer inside the gesture fully unlocks output
         const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050);
+        s.onended = () => s.disconnect();
         s.connect(ctx.destination); s.start(0);
       }
-      if (ctx.state !== 'running') {
-        ctx.resume().then(() => { if (!prox) proxInit(); musicStart(); proxApply(); }).catch(() => {});
-      } else { if (!prox) proxInit(); musicStart(); }
+      resumeAudio();
     }),
     play: safe(function (name) {
       if (!ctx || !soundOn || hidden) return;
-      if (ctx.state !== 'running') { ctx.resume().catch(() => {}); return; }
+      if (!running()) { pendingCue = { name, time: Date.now() }; resumeAudio(); return; }
       const fn = SOUNDS[name];
       if (fn) fn(now() + 0.005);
       if (name === 'solve') duck(4.5);
     }),
     setSound: safe(function (on) {
       soundOn = !!on;
+      if (!soundOn) pendingCue = null;
       if (!ctx) return;
       cut(sfxBus, soundOn ? 1 : 0, soundOn ? 0.1 : 0.03);
       cut(revOut, soundOn ? 0.7 : 0, soundOn ? 0.1 : 0.03); // also cuts the effects' reverb tail
