@@ -80,7 +80,7 @@
   const noop = () => {};
   const Null = { setHooks: noop, setLevel: noop, setState: noop, setCam: noop, getCam: () => 0, walk: (p, s, d) => d && d(), highlightTile: noop, pulseHint: noop, playWin: (d) => d && d(), pick: noop, isBusy: () => false, busy: () => false, setInputEnabled: noop, frame: noop, resize: noop, setLift: noop, setScale: noop, teleport: noop, screenOf: () => null, dispose: noop };
   let noGL = false;
-  try { scene = root.W.Scene.create($('game')); } catch (e) { console.error('Scene unavailable', e); scene = Null; noGL = true; }
+  try { scene = root.W.Scene.create($('game')); } catch (e) { console.error('Scene unavailable', e); scene = Null; noGL = true; document.documentElement.classList.add('flat-menu'); }
 
   // ---------- game state ----------
   let li = 0, level = LV[0], st = W.initial(level), undo = [], moves = 0, turns = 0, hints = 0, walking = false, won = false, hlTimer = 0, barTimer = 0, t0 = 0, daily = false, dailyDay = 0, trail = '';
@@ -404,7 +404,7 @@
   $('offer-x').addEventListener('click', () => { $('offer').hidden = true; });
   function proRows() { $('b-pro').hidden = !gateOn(); $('t-pro').textContent = unlockedAll() ? t('pw.active') : t('pw.open') }
   // Stuck for a while? Offer the hint button instead of leaving the player alone.
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, e => { if (ev === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return; bumpIdle(); if (ghostOn) ghostStop(); }, true));
+  ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, e => { if (ev === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing)) return; bumpIdle(); if (ghostOn) ghostStop(); }, true));
   setInterval(() => {
     if (!playing() || won || walking || document.hidden || UI.Coach.on || !$('dead').hidden || !$('offer').hidden) return;
     if (Date.now() - idleAt > 25000 && !save.hu[level.id]) { idleAt = Date.now(); say('hint.idle', null, 4800); const hb = $('h-hint'); hb.classList.remove('glow'); void hb.offsetWidth; hb.classList.add('glow'); track('idle', { level: level.id }); }
@@ -412,7 +412,7 @@
   // ---------- wiring ----------
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => UI.go(b.dataset.go)));
   document.addEventListener('click', (e) => { if (e.target.closest('.btn, .icon-btn, .tool, .seg button, .switch')) { A.unlock(); if (!e.target.closest('.tool, .rot')) A.play('click'); } });
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => A.unlock(), { once: true, passive: true }));
+  ['pointerdown', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, () => A.unlock(), { once: true, passive: true }));
   $('b-play').addEventListener('click', () => {
     if (!Object.keys(save.solved).length && !Object.keys(save.curs).length) return startLevel(0);
     const li2 = LV.findIndex((l) => l.id === save.last && save.curs[l.id] && !save.solved[l.id]);

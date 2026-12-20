@@ -502,3 +502,27 @@ h1, h2, h3, .wordmark { font-family: var(--serif); font-weight: 500; letter-spac
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+/* Paper stock carries the same fibres as the islands. */
+.menu-head .menu-mark { display: none; }
+.menu-head .wordmark { font-style: italic; letter-spacing: -.055em !important; }
+.menu-actions #b-play { justify-content: space-between; padding-inline: 20px; color: #271f19; }
+.menu-actions #b-play .ic { order: 2; color: #992e24; }
+.menu-actions #b-play::before, .paper .win-card {
+  background: #e8dfce url('assets/paper.webp') repeat;
+  background-size: 420px;
+}
+.menu-actions #b-play::before {
+  clip-path: polygon(0 2%, 96% 0, 100% 15%, 99.8% 98%, 65% 100%, 24% 98.6%, 0 100%);
+}
+.paper .win-card { color: #302921; border: 0; border-top: 3px solid #993627;
+  border-radius: 1px; align-items: flex-start; text-align: left; padding: 22px 24px 12px; }
+.paper .win-card h2 { color: #302921; font-style: italic; font-size: clamp(29px, 6vw, 40px); }
+.paper .win-card :is(.win-lv,.win-note,.ib,.lnk) { color: #57493b; }
+.paper .win-actions { width: 100%; margin-top: 12px; }
+
+.flat-menu .screen[data-screen="menu"]::after {
+  content: ""; pointer-events: none; position: absolute; z-index: -1;
+  inset: 4% 0 auto; height: 40%; background: url('assets/menu-island.jpg') center 46% / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 14%, black 76%, transparent);
+}

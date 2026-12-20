@@ -47,7 +47,8 @@
   }
 
   function build() {
-    ctx = new AC({ latencyHint: 'interactive' });
+    try { ctx = new AC({ latencyHint: 'interactive' }); }
+    catch (_) { ctx = new AC(); }
     comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 6;
     comp.attack.value = 0.005; comp.release.value = 0.25;
@@ -327,15 +328,18 @@
 
   // ---------- visibility ----------
   let pendingCue = null;
-  let resuming = null;
   function resumeAudio() {
-    if (hidden || resuming) return;
+    if (hidden || !ctx) return;
     if (running()) { musicStart(); proxApply(); return; }
-    resuming = ctx.resume().then(() => {
+    // A resume requested outside user activation can remain pending in Safari.
+    // Retry inside each trusted gesture, even if an earlier promise is pending.
+    ctx.resume().then(() => {
       if (hidden || !running()) return;
+      const cue = pendingCue;
+      pendingCue = null;
+      if (cue && soundOn && Date.now() - cue.time < 1200) Audio.play(cue.name);
       musicStart(); proxApply();
-      if (pendingCue && soundOn && Date.now() - pendingCue.time < 250) Audio.play(pendingCue.name);
-    }).catch(() => {}).finally(() => { pendingCue = null; resuming = null; });
+    }).catch(() => {});
   }
   function onVisibility() {
     if (!ctx) return;
@@ -353,6 +357,7 @@
     unlock: safe(function () {
       if (!AC) return;
       if (!ctx) {
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
         build();
         if (typeof document !== 'undefined') {
           hidden = !!document.hidden;
