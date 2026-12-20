@@ -11,6 +11,32 @@
     null,[.18,1.52,.17,.12],[.36,1.04,0,.03],[.2,1.19,.095,.2],
     [.09,1.36,-.09,.075],[.26,1.1,0,.03],[.13,1.28,.14,.08],[.04,1.48,0,.08]
   ];
+  // The cut edge can hang freely wherever no lower deck shares its projection.
+  W.islandDrop = function(lv, tile) {
+    for (const other of lv.tiles) {
+      const dy = tile.pos[1] - other.pos[1];
+      if (dy <= 0) continue;
+      const dx = Math.abs(tile.pos[0] - other.pos[0]);
+      const dz = Math.abs(tile.pos[2] - other.pos[2]);
+      if (Math.abs(dx - dz) <= 2 && dy >= Math.max(dx, dz) - 1) return 1;
+    }
+    if (tile.kind === 'goal') return 2.45;
+    if (tile.kind === 'start') return 1.95;
+    return 1.16 + .14 * Math.abs(tile.pos[0] + tile.pos[2]) % .63;
+  };
+  W.shapeIslandFace = function(part, lv, tile, side) {
+    const drop = W.islandDrop(lv, tile);
+    if (tile.kind === 'start' && drop > 1 && side === 0) {
+      const points = part.attributes.position;
+      for (let i = 0; i < points.count; i++) {
+        const y = points.getY(i), z = points.getZ(i);
+        const bend = Math.max(0, .35 - y) ** 2 * Math.max(0, z + .48);
+        points.setXYZ(i, points.getX(i) + .68 * bend, y - .36 * bend, z + .22 * bend);
+      }
+      part.computeVertexNormals();
+    }
+    return part.scale(1, drop, 1).translate(0, .5 * (1 - drop), 0);
+  };
   W.folio=function(d,lv,deckOnly=false){
     const ch=lv.ch||1,open=W.openSides(d,lv);
     let seed=17;
@@ -52,38 +78,13 @@
         const cut=corner?0:tear*(rand()-.5)*2;
         const row=rings.map(([t,r,c],j)=>{
           const fall=t*(height+cut*t), offset=drift*fall*fall;
-          const b=j===0?lip:r-(corner?0:rand()*.028*t);
+          const b=j===0?lip:r*(d.slider?1:1-.63*Math.min(1,t*3))-(corner?0:rand()*.028*t);
           const tangent=corner&&!open[(s+(i?1:3))%4]?.5:b;
           return vertex(x*b-z*a*2*tangent+offset,.5-fall,z*b+x*a*2*tangent-offset*.4,
             a+.5,fall,c*(.85+.22*rand()));
         });
         if(i)for(let k=1;k<row.length;k++)idx.push(prev[k-1],row[k-1],row[k],prev[k-1],row[k],prev[k]);
         prev=row;
-      }
-      if(!outside||deckOnly||!base)continue;
-      // Pleated paper, brass teeth, shale, petals, fluting, crescents and prisms.
-      const count=[0,5,6,4,3,5,3,4][ch], steps=ch===1?10:5;
-      const tint=[null,[1,.92,.79],[.81,.59,.31],[.92,.49,.32],[.68,.78,1],
-        [1,.75,.36],[.97,.45,.43],[.75,.91,1]][ch];
-      for(let j=0;j<count;j++){
-        const u=(j+.5)/count-.5, start=ch===1?.12:.39;
-        const length=long?height*(.84+.48*rand()):.89;
-        const curl=(rand()-.5)*.37;
-        const split=rand()*.16;
-        for(let l=0;l<=steps;l++){
-          const t=l/steps, arc=Math.sin(t*Math.PI);
-          const width=[0,1-.93*t,.68,1-t*t,Math.sin(.5+2.64*t),.75-.32*t,1-t,1-t*t][ch];
-          for(let k=-1;k<=1;k++){
-            const rib=k===0, rough=ch===1||ch===3?rand()*.033:0;
-            const fall=start+(length-start)*t-(rib?0:split*t*t);
-            const a=u*(1-.38*t)+k*width*.49/count+(ch===6?.21*arc:curl*t*t);
-            const r=.481-.19*t*t+arc*(rib?.048:-.035)+rough;
-            const v=vertex(x*r-z*a,.5-fall,z*r+x*a,a+.5,fall,1);
-            const light=(rib?1.12:.66)*(.98-.32*t);
-            for(let b=0;b<3;b++)col[v*3+b]=tint[b]*light;
-            if(l&&k>-1)idx.push(v-4,v-3,v,v-4,v,v-1);
-          }
-        }
       }
     }
     const g=new T.BufferGeometry();

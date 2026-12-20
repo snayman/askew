@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const T=require('../vendor/three.min.js'),W=require('../src/world'),levels=require('../src/levels');
 global.window={THREE:T,W};
-require('../src/folio');require('../src/ornament');require('../src/paper');
+require('../src/folio');require('../src/sculpt-early');require('../src/sculpt-late');require('../src/paper');
 test('stationary neighbours share the deck, moving tiles keep a free edge',()=>{
   const a={pos:[0,0,0]},b={pos:[1,0,0]},lv={tiles:[a,b]};
   assert.equal(W.openSides(a,lv)[0],false);
@@ -24,7 +24,10 @@ test('island relief leaves visible tile centres clear in four views',()=>{
      if(['gate','phase','crumble'].includes(d.kind))continue;
      add(W.folio(d,lv,lv.id==='W01'),d);
      if(!d.slider)W.openSides(d,lv).forEach((open,i)=>{
-       if(open && i%2===(d.pos.reduce((a,b)=>a+b)&1))add(W.ornament(lv,d,i),d);
+       if(open && lv.id!=='W01'){
+         const part=(lv.ch<=3?W.earlySculpt:W.lateSculpt)(lv,d,i);
+         if(part)add(W.shapeIslandFace(part,lv,d,i),d);
+       }
      });
    }
    for(let c=0;c<4;c++){

@@ -120,18 +120,45 @@
       }
       const geometry = paper ? W.folio(d,level,true) : folio ? W.folio(d,level) : bevelFor(pal);
       t.body = new T.Mesh(geometry,t.mat); t.g.add(t.body);
-      if (folio && level.ch>1 && !d.slider) {
-        t.reliefs=[];
-        const open=W.openSides(d,level);
-        const parity=(d.pos[0]+d.pos[2]+d.pos[1])&1;
-        for(let side=parity;side<4;side+=2){
-          if(!open[side]) continue;
-          const g=W.ornament(level,d,side);
-          if(!g) continue;
-          t.reliefs.push(g);
-          const reliefMesh=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
-          reliefMesh.receiveShadow=true;
-          t.g.add(reliefMesh);
+      if (folio && !d.slider) {
+        const faces = W.openSides(d, level);
+        const sculpt = level.ch <= 3 ? W.earlySculpt : W.lateSculpt;
+        const positions = [], normals = [], colors = [], uv = [], indices = [];
+        for (let side = 0; side < faces.length; side++) {
+          if (!faces[side]) continue;
+          const part = sculpt(level, d, side);
+          if (!part) continue;
+          W.shapeIslandFace(part, level, d, side);
+          if (!part.attributes.normal) part.computeVertexNormals();
+          const attributes = part.attributes;
+          const offset = positions.length / 3;
+          for (let i = 0; i < attributes.position.count; i++) {
+            const x = attributes.position.getX(i), y = attributes.position.getY(i), z = attributes.position.getZ(i);
+            positions.push(x, y, z);
+            normals.push(attributes.normal.getX(i), attributes.normal.getY(i), attributes.normal.getZ(i));
+            colors.push(attributes.color.getX(i), attributes.color.getY(i), attributes.color.getZ(i));
+            if (attributes.uv) uv.push(attributes.uv.getX(i), attributes.uv.getY(i));
+            else uv.push(side % 2 ? x : z, y);
+          }
+          const count = part.index ? part.index.count : attributes.position.count;
+          for (let i = 0; i < count; i++) indices.push(offset + (part.index ? part.index.getX(i) : i));
+          part.dispose();
+        }
+        if (indices.length) {
+          const geometry = new T.BufferGeometry();
+          for (const [name, data, size] of [['position', positions, 3], ['normal', normals, 3],
+            ['color', colors, 3], ['uv', uv, 2]]) {
+            geometry.setAttribute(name, new T.Float32BufferAttribute(data, size));
+          }
+          geometry.setIndex(indices);
+          t.reliefs = [geometry];
+          const surface = new T.MeshPhongMaterial({
+            vertexColors: true, side: T.DoubleSide, map: stock,
+            bumpMap: relief, bumpScale: .024, specular: 0x201c15, shininess: 7
+          });
+          const mesh = new T.Mesh(geometry, surface);
+          mesh.castShadow = mesh.receiveShadow = true;
+          t.g.add(mesh);
         }
       }
       if (!glass) {
